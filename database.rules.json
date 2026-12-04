@@ -1,0 +1,53 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid && root.child('keys/' + $room).exists()) || data.child('hostUid').val() === auth.uid)",
+        ".validate": "$room.matches(/^[0-9]{5}$/)",
+
+        "hostUid": {
+          ".write": "auth != null && data.exists() && newData.val() === auth.uid && root.child('keys/' + $room).exists() && root.child('claims/' + $room + '/' + auth.uid).val() === root.child('keys/' + $room).val()",
+          ".validate": "newData.isString()"
+        },
+
+        "seats": {
+          "$team": {
+            ".write": "auth != null && ((newData.exists() && newData.child('uid').val() === auth.uid && root.child('rooms/' + $room + '/st').exists()) || (!newData.exists() && data.child('uid').val() === auth.uid))",
+            ".validate": "$team.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['uid', 'at']) && newData.child('uid').isString() && newData.child('at').isNumber()"
+          }
+        },
+
+        "scores": {
+          "$rk": {
+            "$team": {
+              ".write": "auth != null && root.child('rooms/' + $room + '/seats/' + $team + '/uid').val() === auth.uid && root.child('rooms/' + $room + '/st/phase').val() === 'play' && root.child('rooms/' + $room + '/st/rk').val() === $rk && data.child('f').val() !== true",
+              ".validate": "newData.hasChildren(['s', 'f']) && newData.child('s').isNumber() && newData.child('s').val() >= 0 && newData.child('s').val() <= 99999 && newData.child('f').isBoolean()"
+            }
+          }
+        }
+      }
+    },
+
+    "keys": {
+      "$room": {
+        ".read": false,
+        ".write": "auth != null && ((!data.exists() && !root.child('rooms/' + $room).exists()) || root.child('rooms/' + $room + '/hostUid').val() === auth.uid)",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val().matches(/^[0-9]{6}$/))"
+      }
+    },
+
+    "claims": {
+      "$room": {
+        "$uid": {
+          ".read": false,
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 6)"
+        }
+      }
+    }
+  }
+}
