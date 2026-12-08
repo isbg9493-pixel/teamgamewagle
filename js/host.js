@@ -11,7 +11,7 @@
  */
 'use strict';
 var H = { room: '', key: '', st: null, seats: [], scores: [], view: '', ui: null, step: 0, dur: 30, pick: null, busy: false,
-  offs: [], scoreOff: null, scoreRk: '' };
+  offs: [], scoreOff: null, scoreRk: '', cls: null, mklSent: null };
 var JOIN_URL = '';
 
 function stPath() { return roomPath(H.room, 'st'); }
@@ -115,6 +115,12 @@ function hOpen() {
     H.seats = toArr(v, n).map(function (s) { return !!s; });
     if (H.ui && H.ui.update) H.ui.update();
   }));
+  /* 💰 체크보드 명단으로 만든 팀이면 팀원 목록(cls)이 있다 → MKL 주기 단추 */
+  H.offs.push(FB.on(roomPath(H.room, 'cls'), function (v) {
+    H.cls = v ? toArr(v.t, H.st ? H.st.names.length : undefined).map(function (m) { return m || {}; }) : null;
+    hRefreshTools();
+  }));
+  H.offs.push(FB.on(roomPath(H.room, 'mklSent'), function (v) { H.mklSent = v || null; hRefreshTools(); }));
   H.offs.push(FB.on(roomPath(H.room, 'hostUid'), function (uid) {
     if (uid && uid !== FB.uid) {
       H.offs.forEach(function (off) { off(); }); H.offs = [];
@@ -206,13 +212,15 @@ function hAct(action, payload) {
     else {
       var totals = names.map(function () { return 0; });
       /* 팀·점수·자리를 한 번에 새로. played·game·last는 비어 있으면 Firebase가 안 적으므로 생략 */
+      /* 체크보드 명단으로 만든 팀이면 팀원(cls)도 함께. 팀 수가 달라졌으면(이름 줄을 지우거나 더함) 팀원 정보는 버린다 */
+      var cls = p.cls && p.cls.t && p.cls.t.length === names.length ? p.cls : null;
       job = FB.update(roomPath(H.room), {
         st: { sid: newSid(), names: names, totals: totals, phase: 'lobby', round: 0 },
-        seats: null, scores: null
+        seats: null, scores: null, cls: cls, mklSent: null
       }).then(function () { return {}; });
     }
   } else if (action === 'reset') {
-    job = FB.update(roomPath(H.room), { st: null, seats: null, scores: null }).then(function () { H.step = 0; return {}; });
+    job = FB.update(roomPath(H.room), { st: null, seats: null, scores: null, cls: null, mklSent: null }).then(function () { H.step = 0; return {}; });
   } else {
     var errCode = null;
     if (action === 'finish' && H.st) p.rk = H.st.rk;
@@ -253,11 +261,44 @@ function hApply() {
 }
 
 function hSetup() {
-  var count = 8, label = '팀';
+  var count = 8, label = '팀', pend = null;   // pend = 체크보드에서 불러온 팀원 {t:[{sid:이름}], m: 기준 달}
   var ta = h('textarea', { id: 'names', spellcheck: 'false' });
-  function fill() { var a = []; for (var i = 1; i <= count; i++) a.push(i + label); ta.value = a.join('\n'); cnt.textContent = count + '개'; }
+  var memBox = h('div', { class: 'mem-preview' });
+  function fill() { var a = []; for (var i = 1; i <= count; i++) a.push(i + label); ta.value = a.join('\n'); cnt.textContent = count + '개'; setPend(null); }
   var cnt = h('b', { class: 'num' });
   function step(d) { count = Math.max(2, Math.min(20, count + d)); fill(); }
+  /* 체크보드 팀원 미리보기: 팀 이름 줄 수가 바뀌면 팀원 연결이 풀린다고 알려 준다 */
+  function setPend(res, msg) {
+    pend = res && res.teams.length >= 2 ? { t: res.teams.map(function (t) { return t.mem; }), m: res.month || '' } : null;
+    memBox.replaceChildren();
+    if (!pend) { if (msg) memBox.append(h('p', { class: 'warn' }, msg)); return; }
+    var n = res.teams.length;
+    memBox.append(h('p', { class: 'hint' }, '💰 체크보드 명단 ' + res.all + '명 연결됨 — 게임이 끝나면 팀원에게 MKL을 줄 수 있어요.' +
+        (res.left && res.left.length ? ' (모둠이 없는 학생: ' + res.left.join(', ') + ')' : '')),
+      h('div', { class: 'mem-list' }, res.teams.map(function (t, i) {
+        return h('div', { class: 'mem-team', style: '--c:' + teamColor(i, n) }, h('b', null, t.name),
+          h('span', null, Object.keys(t.mem).map(function (k) { return t.mem[k]; }).join(' · ')));
+      })));
+  }
+  function load(job, btn) {
+    btn.disabled = true; var old = btn.textContent; btn.textContent = '불러오는 중…';
+    job.then(function (res) {
+      btn.disabled = false; btn.textContent = old;
+      if (!res) return;
+      if (res.teams.length < 2) return setPend(null, res.all ? '이번 달 모둠이 2개 이상 있어야 해요. 체크보드 ③ 명단·모둠에서 모둠을 먼저 정해 주세요.' : '체크보드 명단이 비어 있어요.');
+      count = res.teams.length;
+      ta.value = res.teams.map(function (t) { return t.name; }).join('\n'); cnt.textContent = count + '개';
+      setPend(res);
+      beep(880, 0.08, 0.03);
+    }, function (e) { btn.disabled = false; btn.textContent = old; toast('불러오지 못했어요. (' + (e && e.message || e) + ')'); });
+  }
+  ta.addEventListener('input', function () {
+    if (!pend) return;
+    var lines = ta.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean).length;
+    if (lines !== pend.t.length) setPend(null, '팀 수가 바뀌어서 체크보드 팀원 연결을 풀었어요. 다시 불러오면 돼요.');
+  });
+  var grpBtn = h('button', { class: 'btn gold', type: 'button', onclick: function () { load(mklLoadGroups(), grpBtn); } }, '📋 체크보드 모둠 그대로');
+  var rndBtn = h('button', { class: 'btn gold', type: 'button', onclick: function () { load(mklLoadRandom(count), rndBtn); } }, '🎲 우리 반 명단을 ' + '무작위로 나누기');
   var form = h('div', { class: 'setup card' },
     h('h1', null, '게임방 만들기'),
     h('p', { class: 'hint' }, '8~12팀이 가장 재밌어. 팀마다 기기 한 대로 접속하고, 팀원이 돌아가며 참여해.'),
@@ -266,13 +307,18 @@ function hSetup() {
       h('button', { class: 'btn', type: 'button', onclick: function () { step(1); } }, '+'),
       h('button', { class: 'btn ghost', type: 'button', onclick: function () { label = '팀'; fill(); } }, '1팀, 2팀…'),
       h('button', { class: 'btn ghost', type: 'button', onclick: function () { label = '반'; fill(); } }, '1반, 2반…')),
+    h('div', { class: 'mkl-setup' },
+      h('div', { class: 'mkl-head' }, '💰 우리 반이면 체크보드와 연결 (MKL 주기)'),
+      h('div', { class: 'row' }, grpBtn, rndBtn),
+      h('p', { class: 'hint' }, '무작위는 위의 팀 수(' + '−/+' + ')만큼 나눠요. 처음 한 번은 체크보드 교사 비밀번호를 물어요.'),
+      memBox),
     h('label', { class: 'field', for: 'names' }, '팀 이름 (한 줄에 하나, 12자까지)', ta),
     h('button', { class: 'btn primary big', type: 'button', onclick: function () {
       var names = ta.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
       if (names.length < 2) return toast('팀은 2개 이상이어야 해.');
       if (names.length > 20) return toast('팀은 20개까지 만들 수 있어.');
       beep(880, 0.08, 0.03);
-      hAct('create', { names: names });
+      hAct('create', { names: names, cls: pend });
     } }, '게임방 열기'));
   fill();
   show(hShell(form, [hInfoBtn()]));
@@ -295,9 +341,18 @@ function copyText(t) {
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('복사했어!'); }, function () { toast('복사가 안 돼. 직접 선택해서 복사해줘.'); });
 }
 
+/* 💰 단추는 cls·mklSent 가 늦게 와도 바로 보이도록 도구 줄만 다시 그린다 */
+function hRefreshTools() {
+  var box = document.querySelector('.h-tools');
+  if (!box || !H.st || H.view === 'setup' || /^play:/.test(H.view)) return;
+  box.replaceChildren.apply(box, hTools().filter(Boolean));
+  var fin = document.getElementById('finalMkl');
+  if (fin) fin.replaceChildren(mklBtn() || '');
+}
 function hTools() {
   var st = H.st;
   return [
+    mklBtn(),
     hInfoBtn(),
     h('button', { class: 'btn ghost', type: 'button', onclick: hAdjust }, '점수 수정'),
     st.round > 0 && st.phase !== 'final' ? h('button', { class: 'btn ghost', type: 'button', onclick: function () {
@@ -377,24 +432,40 @@ function hLobby() {
   } };
 }
 
-function makeBars(names) {
-  var n = names.length, rows = [];
+function makeBars(names, opt) {
+  var n = names.length, rows = [], leader = -1, lastFlip = 0;
+  var flipEl = h('div', { class: 'flip-banner', 'aria-live': 'polite' });
   var box = h('div', { class: 'bars' }, names.map(function (nm, i) {
-    var fill = h('div', { class: 'bar-fill' }), val = h('div', { class: 'bar-val' }, '0');
+    var fill = h('div', { class: 'bar-fill' }), val = h('div', { class: 'bar-val' }, '0'), rk = h('span', { class: 'bar-rk' });
     var row = h('div', { class: 'bar-row', style: '--c:' + teamColor(i, n) + ';height:' + (100 / n) + '%;transform:translateY(' + (i * 100) + '%)' },
-      h('div', { class: 'bar-name' }, nm), h('div', { class: 'bar-track' }, fill), val);
-    rows.push({ row: row, fill: fill, val: val });
+      h('div', { class: 'bar-name' }, rk, nm), h('div', { class: 'bar-track' }, fill), val);
+    rows.push({ row: row, fill: fill, val: val, rk: rk, last: 0 });
     return row;
   }));
+  box.appendChild(flipEl);
   return { el: box, set: function (values) {
     var max = Math.max.apply(null, [1].concat(values.map(function (v) { return v || 0; })));
-    values.map(function (v, i) { return [v || 0, i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; })
-      .forEach(function (pair, pos) {
+    var sorted = values.map(function (v, i) { return [v || 0, i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
+    sorted.forEach(function (pair, pos) {
         var r = rows[pair[1]];
         r.row.style.transform = 'translateY(' + (pos * 100) + '%)';
         r.fill.style.width = (pair[0] / max * 100) + '%';
         r.val.textContent = pair[0];
+        /* 1~3등 메달, 점수가 오르면 막대 끝이 반짝 */
+        r.rk.textContent = pair[0] > 0 ? (pos === 0 ? '👑' : pos === 1 ? '🥈' : pos === 2 ? '🥉' : '') : '';
+        r.row.classList.toggle('lead', pos === 0 && pair[0] > 0);
+        if (pair[0] > r.last) { r.row.classList.remove('up'); void r.row.offsetWidth; r.row.classList.add('up'); }
+        r.last = pair[0];
       });
+    /* 실시간 경기 중 1등이 바뀌면 '역전!' (너무 자주 뜨지 않게 2.5초 간격) */
+    var top = sorted.length && sorted[0][0] > 0 ? sorted[0][1] : -1;
+    if (opt && opt.live && top >= 0 && leader >= 0 && top !== leader && Date.now() - lastFlip > 2500) {
+      lastFlip = Date.now();
+      flipEl.textContent = '🔥 역전! ' + names[top];
+      flipEl.classList.remove('show'); void flipEl.offsetWidth; flipEl.classList.add('show');
+      beep(1180, 0.12, 0.04); setTimeout(function () { beep(1480, 0.18, 0.04); }, 110);
+    }
+    if (top >= 0) leader = top;
   } };
 }
 
@@ -402,7 +473,7 @@ function hPlay() {
   var st = H.st, g = st.game, def = GAMES[g.id];
   var clock = h('div', { class: 'clock' }, ''), count = h('div', { class: 'count' }, '준비');
   var ready = h('div', { class: 'ready' }, h('div', { class: 'ico', 'aria-hidden': 'true' }, def.ico), h('p', { class: 'how' }, def.how), count);
-  var bars = makeBars(st.names), body = h('div', { class: 'stage' });
+  var bars = makeBars(st.names, { live: true }), body = h('div', { class: 'stage' });
   var status = h('span', { class: 'hint' }, '휴대폰 화면을 봐줘!');
   var mode = '', lastTxt = '', finishing = 0;
   body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, st.round + '번째 '), def.name), clock), ready);
@@ -452,11 +523,12 @@ function hResult() {
     body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, def.name + ' '), '결과')),
       h('div', { class: 'res-list', style: '--rows:' + (n > 8 ? Math.ceil(n / 2) : n) }, rows.map(function (x) {
         return h('div', { class: 'res-row' + (x.r ? '' : ' none'), style: '--c:' + teamColor(x.t, n) },
-          h('span', { class: 'rk' }, x.r ? x.r + '등' : '–'), h('span', { class: 'nm' }, st.names[x.t]),
+          h('span', { class: 'rk' }, x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : x.r === 3 ? '🥉' : x.r ? x.r + '등' : '–'), h('span', { class: 'nm' }, st.names[x.t]),
           h('span', { class: 'sc' }, x.s == null ? '미참여' : x.s + '점'),
           h('span', { class: 'pt' }, '+' + x.p));
       })));
     btn = h('button', { class: 'btn primary big', type: 'button', 'data-primary': true, onclick: function () { H.step = 1; hApply(); } }, '전체 순위 보기', h('kbd', null, 'Space'));
+    setTimeout(function () { fanfare(true); }, 200);
   } else {
     var bars = makeBars(st.names);
     body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, st.round + '게임 뒤 '), '전체 순위')), bars.el);
@@ -491,8 +563,9 @@ function hFinal() {
     if (!groups.length) {
       var winners = order.filter(function (o) { return o.r === 1; }).map(function (o) { return st.names[o.t]; });
       champ.replaceChildren(h('small', null, '👑 우승'), winners.join(' · '));
-      btn.replaceWith(h('button', { class: 'btn primary big', type: 'button', onclick: function () { hAct('lobby'); } }, '게임 더 하기'));
+      btn.replaceWith(h('span', { id: 'finalMkl' }, mklBtn() || ''), h('button', { class: 'btn primary big', type: 'button', onclick: function () { hAct('lobby'); } }, '게임 더 하기'));
       confetti();
+      fanfare();
     }
   }
   show(hShell([h('div', { class: 'stage' }, champ,
@@ -501,6 +574,11 @@ function hFinal() {
   return {};
 }
 
+/* 짧은 팡파레 (short=true면 세 음만) */
+function fanfare(short) {
+  var notes = short ? [[784, 0], [988, 120], [1175, 240]] : [[523, 0], [659, 140], [784, 280], [1047, 420], [784, 620], [1047, 760]];
+  notes.forEach(function (n) { setTimeout(function () { beep(n[0], 0.22, 0.035); }, n[1]); });
+}
 function confetti() {
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var cv = h('canvas', { id: 'confetti' }); document.body.appendChild(cv);

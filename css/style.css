@@ -333,3 +333,69 @@ body.setup-page { overflow: auto; }
 .s-result .link { word-break: break-all; background: var(--ink); border-radius: 10px; padding: 8px 10px; font-size: 14px; font-weight: 700; }
 .s-foot { text-align: center; padding-top: 8px; }
 [hidden] { display: none !important; }
+
+/* ═════════ 2026-12-08 업그레이드: 손맛·MKL ═════════ */
+/* 점수 팝업·콤보·오답 흔들림 (games.js juiceFor) */
+.fx-pop { position: fixed; z-index: 30; pointer-events: none; transform: translate(-50%, -50%); font-family: var(--display); font-size: 30px; line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,.45); animation: fxUp .76s ease-out forwards; }
+.fx-pop.good { color: var(--mint); }
+.fx-pop.big { color: var(--sun); font-size: 40px; }
+.fx-pop.hot { color: #ff9a3c; font-size: 38px; }
+.fx-pop.bad { color: var(--flag); font-size: 36px; }
+@keyframes fxUp { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 18% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(1); } }
+.game { position: relative; }
+.fx-combo { position: absolute; top: 2px; left: 50%; transform: translateX(-50%) scale(.5); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--display); font-size: clamp(28px, 9vw, 48px); color: #ff9a3c; text-shadow: 0 3px 0 rgba(0,0,0,.5); white-space: nowrap; transition: opacity .2s, transform .2s; }
+.fx-combo.show { opacity: 1; transform: translateX(-50%) scale(1); animation: comboPulse .45s ease-out; }
+@keyframes comboPulse { 0% { transform: translateX(-50%) scale(1.6); } 100% { transform: translateX(-50%) scale(1); } }
+.game.fx-hurt { animation: hurt .32s; }
+@keyframes hurt { 0%,100% { transform: none; box-shadow: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+.game.fx-hurt::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(transparent 55%, rgba(255,90,69,.45)); animation: fadeOut .4s forwards; }
+@keyframes fadeOut { to { opacity: 0; } }
+.hud-score { transition: color .2s; }
+.hud-score.bump { animation: bump .22s ease-out; }
+.hud-score.dip { animation: dip .3s ease-out; color: var(--flag); }
+@keyframes bump { 50% { transform: scale(1.35); } }
+@keyframes dip { 30% { transform: translateY(5px) scale(.9); } }
+.bignum.pop { animation: pop .5s ease-out; }
+.q-big.ok { animation: qok .35s ease-out; }
+@keyframes qok { 0% { color: var(--mint); transform: scale(1.08); } 100% { color: var(--chalk); transform: none; } }
+@media (prefers-reduced-motion: reduce) { .game.fx-hurt, .hud-score.bump, .hud-score.dip, .fx-combo.show { animation: none; } }
+
+/* 게임별 */
+.tap-pad.fever { background: radial-gradient(circle at 50% 35%, #ffd23f, #ff7a2c 55%, var(--flag)); box-shadow: 0 14px 0 #b0321f, 0 0 40px 8px rgba(255,150,40,.55); }
+.hole.gold { background: radial-gradient(circle, #ffe27a, #d9a400); box-shadow: 0 0 22px 4px rgba(255,210,63,.7), inset 0 8px 0 rgba(0,0,0,.25); }
+.hole.up { animation: holeUp .14s ease-out; }
+@keyframes holeUp { from { transform: scale(.8); } to { transform: none; } }
+.hole.bonk { animation: bonk .26s ease-out; }
+@keyframes bonk { 30% { transform: scale(.82); } 100% { transform: none; } }
+.runner.step { transform: scaleX(-1) translateY(-6px) rotate(6deg); }
+.lemon.juicy { filter: drop-shadow(0 0 14px rgba(255,230,80,.9)); }
+.blk.perfect { box-shadow: 0 0 0 3px #fff, 0 0 26px 6px rgba(255,255,255,.7); }
+.balloon { animation: sway 1.6s ease-in-out infinite alternate; }
+@keyframes sway { from { translate: -7px 0; rotate: -4deg; } to { translate: 7px 0; rotate: 4deg; } }
+.balloon.pop, .balloon.wrong { animation: none; }
+
+/* 진행자 화면: 메달·역전·막대 반짝 */
+.bar-rk { margin-right: .3em; }
+.bar-row.lead .bar-fill { box-shadow: 0 0 18px 2px var(--c); }
+.bar-row.up .bar-val { animation: bump .3s ease-out; }
+.flip-banner { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; z-index: 3; font-family: var(--display); font-size: clamp(40px, 7vw, 120px); color: #ff9a3c; text-shadow: 0 6px 0 rgba(0,0,0,.5); white-space: nowrap; }
+.flip-banner.show { animation: flip 1.6s ease-out forwards; }
+@keyframes flip { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%) scale(1); } }
+
+/* 💰 MKL (체크보드 연결) */
+.btn.gold { background: linear-gradient(180deg, #ffe27a, #f0b400); color: var(--ink); }
+.mkl-setup { background: var(--ink); border: 2px dashed #6b5a17; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.mkl-head { font-weight: 900; color: var(--sun); }
+.mem-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; }
+.mem-team { background: var(--panel); border-left: 8px solid var(--c); border-radius: 10px; padding: 6px 10px; font-size: 14px; display: flex; flex-direction: column; }
+.mem-team span { color: var(--mute); font-weight: 700; }
+.team-btn .mem { font-size: 12px; font-weight: 700; color: #3a4785; line-height: 1.3; word-break: keep-all; }
+.mem-line { color: var(--mute); font-size: 16px !important; }
+.mkl-box { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.mkl-table { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
+.mkl-row { display: grid; grid-template-columns: 5.5em 5em 1fr auto 3.6em 5.5em; align-items: center; gap: 8px; background: var(--ink); border-left: 8px solid var(--c); border-radius: 10px; padding: 4px 10px; }
+.mkl-row small { color: var(--mute); font-weight: 700; }
+.mkl-team { font-size: 13px; color: var(--mute); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mkl-row input { width: 100%; font: inherit; font-weight: 900; text-align: center; border: 0; border-radius: 8px; padding: 4px; background: var(--chalk); color: var(--ink); }
+.mkl-res { font-size: 13px; font-weight: 900; }
+.modal:has(.mkl-box) { width: min(820px, 100%); }

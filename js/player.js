@@ -10,7 +10,7 @@
  */
 'use strict';
 var P = { room: '', sid: null, team: null, st: null, seats: [], seatRaw: [], run: null, done: 0, lastScore: 0, sig: '', triedRestore: false,
-  offs: [], seatOff: null };
+  offs: [], seatOff: null, cls: null };
 
 function seatPath(team) { return roomPath(P.room, 'seats/' + team); }
 function scorePath(round, team) { return roomPath(P.room, 'scores/r' + round + '/' + team); }
@@ -47,6 +47,11 @@ function pOpenRoom(room) {
     store('tg_room', room);
     try { history.replaceState(null, '', '?r=' + room + fbQuery()); } catch (e) {}
     P.offs.push(FB.on(roomPath(room, 'st'), function (v) { P.st = normSt(v); pOnState(); }));
+    /* 체크보드 모둠으로 만든 방이면 팀원 이름을 팀 단추에 보여 준다 */
+    P.offs.push(FB.on(roomPath(room, 'cls'), function (v) {
+      P.cls = v && v.t ? toArr(v.t) : null; P.sig = '';
+      if (P.team == null) pRenderSelect(); else if (P.st) pSync();
+    }));
     P.offs.push(FB.on(roomPath(room, 'seats'), function (v) {
       var n = P.st ? P.st.names.length : 0;
       P.seatRaw = toArr(v, n); P.seats = P.seatRaw.map(function (s) { return !!s; });
@@ -151,7 +156,7 @@ function pJoin(team, force, silent, saved) {
 }
 
 function pRenderSelect() {
-  var st = P.st, sig = 'select|' + (st ? st.sid + '|' + P.seats.join('') : 'none');
+  var st = P.st, sig = 'select|' + (st ? st.sid + '|' + P.seats.join('') + '|' + (P.cls ? P.cls.length : 0) : 'none');
   if (sig === P.sig) return; P.sig = sig;
   if (!st) {
     show(pFrame(h('h1', null, '잠깐만!'), h('p', null, '아직 게임방이 안 열렸어. 진행자가 열면 자동으로 넘어가.')));
@@ -160,13 +165,19 @@ function pRenderSelect() {
   var n = st.names.length;
   var grid = h('div', { class: 'team-grid' }, st.names.map(function (nm, i) {
     return h('button', { class: 'team-btn' + (P.seats[i] ? ' on' : ''), type: 'button', style: '--c:' + teamColor(i, n),
-      onclick: function () { pJoin(i, false).catch(function () { toast('연결이 불안정해. 다시 눌러줘.'); }); } }, nm, h('small', null, P.seats[i] ? '접속 중' : ''));
+      onclick: function () { pJoin(i, false).catch(function () { toast('연결이 불안정해. 다시 눌러줘.'); }); } }, nm,
+      pMembers(i) ? h('span', { class: 'mem' }, pMembers(i)) : null,
+      h('small', null, P.seats[i] ? '접속 중' : ''));
   }));
   var box = pFrame(h('h2', null, '우리 팀을 골라줘'), grid);
   box.querySelector('.p-mid').style.justifyContent = 'flex-start';
   show(box);
 }
 
+function pMembers(t) {
+  var m = P.cls && P.cls[t];
+  return m ? Object.keys(m).map(function (k) { return m[k]; }).join(' · ') : '';
+}
 function pMyStats() {
   var st = P.st, order = rankOf(st.totals), me = order.filter(function (o) { return o.t === P.team; })[0];
   return h('div', { class: 'stat' },
@@ -193,7 +204,8 @@ function pView(view) {
   if (sig === P.sig) return; P.sig = sig;
   var body;
   if (view === 'lobby') {
-    body = [h('h1', null, st.names[P.team]), h('p', null, '접속 완료! 큰 화면을 보면서 기다려줘.'), st.round > 0 ? pMyStats() : null,
+    body = [h('h1', null, st.names[P.team]), pMembers(P.team) ? h('p', { class: 'mem-line' }, '👥 ' + pMembers(P.team)) : null,
+      h('p', null, '접속 완료! 큰 화면을 보면서 기다려줘.'), st.round > 0 ? pMyStats() : null,
       h('p', { class: 'mute' }, '폰 한 대로 팀원이 돌아가며 참여하면 더 재밌어.')];
   } else if (view === 'sent') {
     body = [h('h2', null, '끝! 점수를 보냈어'), h('div', { class: 'bignum' }, P.lastScore), h('p', { class: 'mute' }, '큰 화면에서 결과를 확인해.')];
@@ -241,10 +253,12 @@ function pStartRound() {
     run.started = true;
     barI = h('i'); bar = h('div', { class: 'hud-bar' }, barI); scoreEl = h('div', { class: 'hud-score' }, '0');
     var area = h('div', { class: 'game' });
+    var fx = juiceFor(def, scoreEl, area);
     var c = run.c = {
       rng: rngFrom(g.seed), score: 0,
-      add: function (n) { if (run.dead) return; c.score = Math.max(0, c.score + n); scoreEl.textContent = c.score; },
-      set: function (n) { if (run.dead) return; c.score = Math.max(0, n); scoreEl.textContent = c.score; },
+      add: function (n) { if (run.dead) return; c.score = Math.max(0, c.score + n); scoreEl.textContent = c.score; fx.add(n); },
+      set: function (n) { if (run.dead) return; var d = Math.max(0, n) - c.score; c.score = Math.max(0, n); scoreEl.textContent = c.score; if (d) fx.add(d, true); },
+      fx: fx,
       later: function (fn, ms) { var id = setTimeout(function () { if (!run.dead) fn(); }, ms); run.timers.push(id); return id; },
       /* 게임이 끝나면 저절로 멈추는 화면 갱신 반복 */
       loop: function (fn) { (function f(t) { if (run.dead) return; fn(t); requestAnimationFrame(f); })(performance.now()); },
@@ -270,9 +284,14 @@ function pStartRound() {
       var left = g.startAt - now;
       if (left > 0) {
         var txt = left > 3000 ? '준비' : String(Math.ceil(left / 1000));
-        if (txt !== lastShown) { lastShown = txt; countEl.textContent = txt; }
+        if (txt !== lastShown) {
+          lastShown = txt; countEl.textContent = txt;
+          /* 3·2·1 카운트다운 소리와 숫자 통통 */
+          if (txt !== '준비') { beep(660, 0.12, 0.05); countEl.classList.remove('pop'); void countEl.offsetWidth; countEl.classList.add('pop'); }
+        }
         return;
       }
+      beep(990, 0.3, 0.05);
       mount(); beat();
     }
     var remain = g.endAt - now;
@@ -283,6 +302,7 @@ function pStartRound() {
   }
   function finish() {
     var score = run.c.score, round = run.round;
+    beep(523, 0.15, 0.05); setTimeout(function () { beep(392, 0.35, 0.05); }, 140);
     pStop();
     P.done = round; P.lastScore = score; pSaveSeat();
     pView('sent');

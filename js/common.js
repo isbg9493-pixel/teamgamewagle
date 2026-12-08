@@ -7,7 +7,7 @@
  */
 'use strict';
 var TITLE = '와글와글 팀게임';
-var APP_VER = '12.04-fb';
+var APP_VER = '12.08-mkl';
 var START_LEAD = 8000;          // 시작 버튼 → 실제 시작까지 여유 (설명을 읽는 시간). 원본과 같다
 var MAX_TEAMS = 20;
 var app = document.getElementById('app');
