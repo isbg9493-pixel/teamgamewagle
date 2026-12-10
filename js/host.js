@@ -394,7 +394,7 @@ function hLobby() {
   }
   var tileBox = h('div', { class: 'tiles' }, GAME_ORDER.map(function (id) {
     var g = GAMES[id];
-    return tiles[id] = h('button', { class: 'tile' + (st.played.indexOf(id) >= 0 ? ' done' : ''), type: 'button', 'aria-pressed': 'false', onclick: function () { pick(id); } },
+    return tiles[id] = h('button', { class: 'tile' + (st.played.indexOf(id) >= 0 ? ' done' : ''), type: 'button', 'aria-pressed': 'false', 'data-cat': g.cat, onclick: function () { pick(id); } },
       h('span', { class: 'ico', 'aria-hidden': 'true' }, g.ico), h('span', { class: 'txt' }, h('span', { class: 'nm' }, g.name), h('span', { class: 'cat' }, g.cat)));
   }));
   var seg = h('div', { class: 'seg', role: 'group', 'aria-label': '게임 시간' }, [20, 30, 45, 60].map(function (s) {
@@ -411,7 +411,7 @@ function hLobby() {
   show(hShell(h('div', { class: 'lobby' },
     h('section', { class: 'card join' },
       h('h2', null, 'QR 찍고 팀 고르기'), qr,
-      h('div', { class: 'room-no' }, '방 번호', h('b', null, H.room)),
+      h('div', { class: 'room-no' }, '방 번호', h('b', { 'aria-label': H.room }, String(H.room).split('').map(function (d) { return h('span', { 'aria-hidden': 'true' }, d); }))),   // 점수판 숫자 칸
       h('p', { class: 'join-url' }, JOIN_URL),
       h('p', { class: 'hint' }, '접속 ', cntEl, ' · 초록 불이 켜진 팀이 들어온 팀이야.'), seats),
     h('section', { class: 'card picker' },
@@ -437,8 +437,10 @@ function makeBars(names, opt) {
   var flipEl = h('div', { class: 'flip-banner', 'aria-live': 'polite' });
   var box = h('div', { class: 'bars' }, names.map(function (nm, i) {
     var fill = h('div', { class: 'bar-fill' }), val = h('div', { class: 'bar-val' }, '0'), rk = h('span', { class: 'bar-rk' });
+    /* 달리기 레인: 흙빛 트랙 위를 팀 조끼(첫 글자)가 달리고 오른쪽 끝이 결승선 — 막대 그래프 대신 운동회 달리기로 */
+    fill.appendChild(h('span', { class: 'bar-run', 'aria-hidden': 'true' }, String(nm).trim().slice(0, 1)));
     var row = h('div', { class: 'bar-row', style: '--c:' + teamColor(i, n) + ';height:' + (100 / n) + '%;transform:translateY(' + (i * 100) + '%)' },
-      h('div', { class: 'bar-name' }, rk, nm), h('div', { class: 'bar-track' }, fill), val);
+      h('div', { class: 'bar-name' }, rk, nm), h('div', { class: 'bar-track', 'data-lane': i + 1 }, fill), val);
     rows.push({ row: row, fill: fill, val: val, rk: rk, last: 0 });
     return row;
   }));
@@ -520,13 +522,22 @@ function hResult() {
   var body = h('div', { class: 'stage' }), btn;
   if (H.step === 0) {
     var rows = last.rows.slice().sort(function (a, b) { return (a.r || 99) - (b.r || 99) || a.t - b.t; });
-    body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, def.name + ' '), '결과')),
-      h('div', { class: 'res-list', style: '--rows:' + (n > 8 ? Math.ceil(n / 2) : n) }, rows.map(function (x) {
-        return h('div', { class: 'res-row' + (x.r ? '' : ' none'), style: '--c:' + teamColor(x.t, n) },
-          h('span', { class: 'rk' }, x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : x.r === 3 ? '🥉' : x.r ? x.r + '등' : '–'), h('span', { class: 'nm' }, st.names[x.t]),
-          h('span', { class: 'sc' }, x.s == null ? '미참여' : x.s + '점'),
-          h('span', { class: 'pt' }, '+' + x.p));
-      })));
+    /* 🏆 시상대: 1~3등은 단상에(2등·1등·3등 순으로 서고 3등 → 2등 → 1등 차례로 솟음), 나머지는 아래 작은 줄로 */
+    var top = rows.filter(function (x) { return x.r >= 1 && x.r <= 3; }).slice(0, 3), rest = rows.filter(function (x) { return top.indexOf(x) < 0; });
+    var slots = [top[1], top[0], top[2]].filter(Boolean);
+    var resRow = function (x) {
+      return h('div', { class: 'res-row' + (x.r ? '' : ' none'), style: '--c:' + teamColor(x.t, n) },
+        h('span', { class: 'rk' }, x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : x.r === 3 ? '🥉' : x.r ? x.r + '등' : '–'), h('span', { class: 'nm' }, st.names[x.t]),
+        h('span', { class: 'sc' }, x.s == null ? '미참여' : x.s + '점'),
+        h('span', { class: 'pt' }, '+' + x.p));
+    };
+    body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, def.name + ' '), '결과')));
+    if (slots.length) body.append(h('div', { class: 'podium' + (rest.length ? ' has-rest' : '') }, slots.map(function (x) {
+      return h('div', { class: 'pod r' + x.r, style: '--c:' + teamColor(x.t, n) },
+        h('div', { class: 'pod-who' }, h('span', { class: 'pod-medal', 'aria-hidden': 'true' }, x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : '🥉'), h('b', null, st.names[x.t]), h('span', { class: 'pod-sc' }, x.s + '점')),
+        h('div', { class: 'pod-step' }, h('span', { class: 'pod-rank' }, String(x.r)), h('span', { class: 'pod-pt' }, '+' + x.p)));
+    })));
+    if (rest.length) body.append(h('div', { class: 'res-list rest' }, rest.map(resRow)));
     btn = h('button', { class: 'btn primary big', type: 'button', 'data-primary': true, onclick: function () { H.step = 1; hApply(); } }, '전체 순위 보기', h('kbd', null, 'Space'));
     setTimeout(function () { fanfare(true); }, 200);
   } else {

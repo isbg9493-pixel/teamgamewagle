@@ -405,3 +405,92 @@ body.setup-page { overflow: auto; }
 .mkl-row input { width: 100%; font: inherit; font-weight: 900; text-align: center; border: 0; border-radius: 8px; padding: 4px; background: var(--chalk); color: var(--ink); }
 .mkl-res { font-size: 13px; font-weight: 900; }
 .modal:has(.mkl-box) { width: min(820px, 100%); }
+
+/* ═════════ 운동회 밤 — 디자인 다듬기 (2026-12-10 밤) ═════════
+   하나만 과감하게: 큰 화면의 '달리기 레인'(실시간 점수)과 '시상대'(결과). 나머지는 조용히 받쳐 준다.
+   배경은 운동장 조명탑 두 개가 위에서 비추는 밤하늘, 방 번호는 점수판 숫자 칸, 팀 단추는 등번호 조끼. */
+:root { --clay: #c9573f; --clay-d: #9c3f2c; }
+body {
+  background:
+    radial-gradient(46% 40% at 0% 0%, rgba(140,170,255,.34), transparent 72%),
+    radial-gradient(46% 40% at 100% 0%, rgba(140,170,255,.34), transparent 72%),
+    linear-gradient(#16298d 0%, var(--ink) 58%) var(--ink);
+  background-attachment: fixed;
+}
+
+/* ── 달리기 레인 (실시간 점수·전체 순위) ── */
+.bar-row { grid-template-columns: minmax(5em, 15%) 1fr 4em; }
+.bar-track { position: relative; height: min(72%, 92px); overflow: visible; border-radius: 6px; background:
+    linear-gradient(90deg, rgba(255,255,255,.10) 0 2px, transparent 2px) 0 0 / 10% 100%,
+    linear-gradient(var(--clay), var(--clay-d));
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.85), inset 0 -3px 0 rgba(255,255,255,.85), 0 4px 0 rgba(0,0,0,.28); }
+.bar-track::before { content: attr(data-lane); position: absolute; left: .45em; top: 50%; transform: translateY(-50%); font-family: var(--display); font-size: 1.15em; color: rgba(255,255,255,.5); line-height: 1; }
+.bar-track::after { content: ""; position: absolute; right: 0; top: 3px; bottom: 3px; width: 18px; background: repeating-conic-gradient(#fff 0 25%, #10163a 0 50%) 0 0 / 12px 12px; border-radius: 0 4px 4px 0; }
+.bar-fill { position: relative; max-width: calc(100% - 18px); min-width: 2.2em; border-radius: 6px 0 0 6px; background: linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--c) 55%, transparent) 70%, var(--c)); }
+.bar-run { position: absolute; right: 0; top: 50%; transform: translate(42%, -50%); width: 2.5em; height: 2.5em; border-radius: 50%; background: var(--c); border: 4px solid #fff; color: var(--ink); display: grid; place-items: center; font-family: var(--display); font-size: 1.1em; line-height: 1; box-shadow: 0 3px 0 rgba(0,0,0,.35); z-index: 1; }
+.bar-row.lead .bar-fill { box-shadow: none; }
+.bar-row.lead .bar-run { box-shadow: 0 0 0 4px rgba(255,210,63,.55), 0 0 22px 6px var(--c); }
+.bar-row.up .bar-run { animation: runHop .32s ease-out; }
+@keyframes runHop { 40% { transform: translate(42%, -78%); } }
+.bar-val { text-align: right; }
+
+/* ── 시상대 (게임 결과) ── */
+.podium { flex: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; gap: clamp(8px, 1.4vw, 24px); padding: 0 4% 0; border-bottom: 10px solid var(--clay); box-shadow: 0 3px 0 rgba(255,255,255,.85); }
+.pod { flex: 1 1 0; max-width: 380px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.pod-who { display: flex; flex-direction: column; align-items: center; gap: .1em; padding-bottom: .5em; text-align: center; min-width: 0; max-width: 100%; animation: podWho .5s ease-out backwards; }
+.pod-who b { font-family: var(--display); font-weight: 400; font-size: clamp(22px, 3.4vw, 56px); line-height: 1.1; color: var(--chalk); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod-medal { font-size: clamp(34px, 5.5vw, 90px); line-height: 1; }
+.pod-sc { font-weight: 900; color: var(--mute); font-size: clamp(14px, 1.6vw, 26px); font-variant-numeric: tabular-nums; }
+.pod-step { width: 100%; background: var(--chalk); color: var(--ink); border-top: clamp(10px, 1.4vh, 18px) solid var(--c); border-radius: 12px 12px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; box-shadow: inset -14px 0 0 rgba(11,20,64,.10), inset 0 -8px 0 rgba(11,20,64,.08); animation: podRise .55s cubic-bezier(.2,.9,.3,1.15) backwards; transform-origin: bottom; }
+.pod-rank { font-family: var(--display); font-size: clamp(44px, 9vh, 130px); line-height: .95; }
+.pod-pt { font-family: var(--display); font-size: clamp(18px, 2.2vw, 38px); color: #0a8f5c; font-variant-numeric: tabular-nums; }
+.pod.r1 .pod-step { height: 46%; } .pod.r2 .pod-step { height: 33%; } .pod.r3 .pod-step { height: 23%; }
+.podium.has-rest .pod.r1 .pod-step { height: 42%; }
+/* 3등 → 2등 → 1등 차례로 솟고, 그 위에 팀 이름이 내려앉는다 (이 화면의 한 번뿐인 연출) */
+.pod.r3 .pod-step { animation-delay: .1s; } .pod.r2 .pod-step { animation-delay: .45s; } .pod.r1 .pod-step { animation-delay: .85s; }
+.pod.r3 .pod-who { animation-delay: .4s; } .pod.r2 .pod-who { animation-delay: .75s; } .pod.r1 .pod-who { animation-delay: 1.2s; }
+.pod.r1 .pod-who b { color: var(--sun); }
+@keyframes podRise { from { transform: scaleY(0); } }
+@keyframes podWho { from { opacity: 0; transform: translateY(-18px); } }
+.res-list.rest { flex: none; display: grid; grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 14px; max-height: 34%; overflow: auto; }
+.res-list.rest .res-row { font-size: clamp(14px, 2vh, 24px); padding: 6px 14px; border-left-width: 8px; }
+
+/* ── 결과·최종 줄: 가려진 순위는 분필 점선 칸 ── */
+.res-row { box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.res-row.veil { background: transparent; box-shadow: inset 0 0 0 2px rgba(255,255,255,.28); border-left-color: transparent; border-left-style: dashed; }
+.res-row.veil .pt { color: var(--mute); }
+.champ { line-height: 1.05; text-shadow: 0 4px 0 rgba(0,0,0,.3); }
+
+/* ── 대기실 ── */
+.card { border: 0; background: linear-gradient(rgba(255,255,255,.05), rgba(255,255,255,0) 40%) var(--panel); box-shadow: inset 0 3px 0 rgba(255,255,255,.14), 0 6px 0 rgba(0,0,0,.25); }
+.room-no b { display: inline-flex; gap: .1em; letter-spacing: 0; }
+.room-no b span { display: inline-block; min-width: .78em; text-align: center; padding: .1em .12em .06em; border-radius: .14em; color: var(--sun); background: linear-gradient(#0a1238 0 49%, #02061c 49% 52%, #0d174a 52%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); font-variant-numeric: tabular-nums; }   /* 넘기는 점수판 숫자 칸 */
+.tile { border: 0; border-left: 8px solid var(--k, var(--line)); background: #0e1750; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
+.tile[data-cat="순발력"] { --k: var(--flag); } .tile[data-cat="두뇌"] { --k: #7d97ff; } .tile[data-cat="퀴즈"] { --k: var(--sun); } .tile[data-cat="감각"] { --k: var(--mint); }
+.tile[data-cat="리듬"] { --k: #ff8ad8; } .tile[data-cat="몸으로"] { --k: #ff9a4d; } .tile[data-cat="타이밍"] { --k: #4fe3e0; } .tile[data-cat="함정"] { --k: #b48cff; }
+.tile .cat { color: var(--k, var(--mute)); }
+.tile.sel { background: var(--sun); color: var(--ink); border-left-color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,.3), 0 0 0 3px rgba(255,210,63,.35); }
+.tile.sel .cat { color: #4a4f7a; }
+.seat { background: #0a1238; }
+
+/* ── 준비 화면: 출발선 ── */
+.ready { position: relative; }
+.ready::after { content: ""; width: min(70%, 900px); height: 14px; border-radius: 4px; background: repeating-conic-gradient(#fff 0 25%, #10163a 0 50%) 0 0 / 14px 14px; opacity: .9; }
+
+/* ── 참가자 ── */
+.p { position: relative; padding-top: 26px; }
+.p::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 14px; background:
+  conic-gradient(from 150deg at 50% 0, var(--sun) 0 60deg, transparent 0) 0 0 / 84px 14px repeat-x,
+  conic-gradient(from 150deg at 50% 0, var(--flag) 0 60deg, transparent 0) 28px 0 / 84px 14px repeat-x,
+  conic-gradient(from 150deg at 50% 0, var(--mint) 0 60deg, transparent 0) 56px 0 / 84px 14px repeat-x;
+  border-top: 2px solid var(--chalk); pointer-events: none; }
+/* 팀 단추 = 등번호 조끼: 위에 팀 색 어깨끈, 오른쪽에 흐린 등번호 */
+.team-grid { counter-reset: bib; }
+.team-btn { position: relative; overflow: hidden; counter-increment: bib; border-bottom: 0; border-top: 14px solid var(--c); padding: 14px 10px 14px; box-shadow: 0 5px 0 rgba(0,0,0,.35); }
+.team-btn::after { content: counter(bib); position: absolute; right: 8px; bottom: -6px; font-family: var(--display); font-size: 52px; line-height: 1; color: color-mix(in srgb, var(--c) 30%, transparent); pointer-events: none; }
+.team-btn.on { box-shadow: 0 5px 0 rgba(0,0,0,.35), inset 0 0 0 3px var(--mint); }
+.chip { box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.stat div { box-shadow: inset 0 3px 0 rgba(255,255,255,.14), 0 5px 0 rgba(0,0,0,.25); }
+.hud-bar { height: 16px; background: #0a1238; box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); }
+.hud-bar i { background: linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px) 0 0 / 10% 100%, var(--sun); }
+.hud-bar.hot i { background: linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px) 0 0 / 10% 100%, var(--flag); }
