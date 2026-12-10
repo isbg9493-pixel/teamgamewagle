@@ -22,6 +22,9 @@ let pass = 0, fail = 0;
 const ok = (c, msg) => { if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg); } };
 const tick = (ms) => new Promise((r) => setTimeout(r, ms == null ? 30 : ms));
 const errors = [];
+// 화면 사진 점검: DUMP=/tmp/tg node tools/sim.test.js → 그 폴더에 화면 HTML 을 남김(크롬으로 열어 1280·390px 로 찍어 본다)
+const DUMP = process.env.DUMP;
+const save = (w, name) => { if (!DUMP) return; fs.mkdirSync(DUMP, { recursive: true }); const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8'); fs.writeFileSync(path.join(DUMP, name + '.html'), '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>' + css + '</style><body class="' + w.document.body.className + '">' + w.document.body.innerHTML.replace(/<script[\s\S]*?<\/script>/g, '')); };
 
 /* ---------- 가짜 Firebase ---------- */
 function makeDB() {
@@ -247,6 +250,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   for (let i = 0; i < 3; i++) { players.push(page('index.html', PS, db.client('P' + i), 'https://example.test/index.html?r=' + room)); }
   await tick(200);
   ok(players.every((w) => w.document.querySelectorAll('button').length >= 3), '팀 기기: 팀 고르기 화면에 팀 3개');
+  save(players[0], 'p-teams'); save(hw, 'h-lobby');
   for (let i = 0; i < 3; i++) await players[i].pJoin(i);
   await tick(150);
   ok([0, 1, 2].every((i) => (db.get('rooms/' + room + '/seats/' + i) || {}).uid === 'P' + i) && players.every((w, i) => w.P.team === i), '세 기기가 각자 팀 자리에 앉음');
@@ -270,6 +274,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   db.skew += 8200; await tick(350);
   ok(players.every((w) => w.P.run && w.P.run.started && w.document.querySelector('.game')), '8초 뒤 세 기기에 게임이 올라감');
   ok(new Set(players.map((w) => w.P.run.c.rng())).size === 1, '세 기기의 문제 씨앗이 같음');
+  save(players[0], 'p-play'); save(hw, 'h-play');
   // 점수: 팀0 = 7, 팀1 = 3, 팀2 = 3
   players[0].P.run.c.add(7); players[1].P.run.c.add(3); players[2].P.run.c.add(3);
   await tick(700);
@@ -287,6 +292,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   st = hw.normSt(db.get('rooms/' + room + '/st'));
   ok(st.phase === 'result' && JSON.stringify(st.totals) === '[100,90,90]' && st.played.join() === 'tap', '진행자가 저절로 결과로: 1등 100 · 공동 2등 90·90');
   ok(hw.document.querySelector('.host') && errors.length === 0, '결과 화면이 오류 없이 그려짐');
+  save(hw, 'h-result'); save(players[0], 'p-result');
 
   // 둘째 판: 한 팀이 끊겨서 점수를 못 냄
   await hw.hAct('lobby'); await tick(80);
@@ -305,6 +311,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   st = hw.normSt(db.get('rooms/' + room + '/st'));
   ok(st.phase === 'final' && st.totals[2] === 120 && st.sid === sid0, '점수 고치기(+30) · 최종 발표');
   ok(players[0].document.getElementById('app').textContent.length > 0 && errors.length === 0, '팀 기기 최종 화면이 오류 없이 그려짐');
+  save(hw, 'h-final'); save(players[0], 'p-final');
 
   // 진행자 새로고침(같은 기기) → 그대로 이어짐 / 다른 기기는 코드 없이는 못 이어받음
   const hw2 = page('host.html', HS, db.client('OTHER'));

@@ -1,4 +1,4 @@
-/* 운동회 밤 점수판: 남색 운동장 위에 만국기 색(노랑·토마토·민트)만 얹는다. 큰 숫자는 굵은 간판 글씨. */
+/* 운동회 밤 점수판: 남색 운동장 위에 만국기 색(노랑·토마토·민트)만 얹는다. 큰 숫자는 둥근 제목 글씨(Jua). */
 :root {
   --ink: #0b1440;        /* 밤 운동장 */
   --field: #1c3fd6;      /* 코발트 트랙 */
@@ -9,8 +9,8 @@
   --sun: #ffd23f;        /* 강조 노랑 */
   --flag: #ff5a45;       /* 토마토(경고·오답) */
   --mint: #36d99a;       /* 정답·접속 */
-  --display: "Black Han Sans", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --body: "Gothic A1", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --display: Jua, Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;   /* MKL WORLD 공통 글꼴(2026-12-10): 제목 Jua · 본문 Pretendard */
+  --body: Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
