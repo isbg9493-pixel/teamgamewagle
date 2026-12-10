@@ -222,6 +222,77 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
     ok(tapsOk === ids.length, '마구 눌러도 오류 없음 · 점수는 0 이상 (' + tapsOk + ')');
     ok(stopped === ids.length, '끝난 뒤에는 점수가 더 안 바뀜 (' + stopped + ')');
     bad.forEach((b) => console.log('      · ' + b));
+    /* ── 헛점 막기 (2026-12-10): 찍기·마구 두드리기가 통하지 않는지 ── */
+    {
+      const $$ = (el, q) => [...el.querySelectorAll(q)];
+      // 4지선다: 틀리면 -1 · 정답을 보여 줌 · 잠긴 동안 못 누름 · 다음 문제로
+      let G = mountGame('gugu', 777); G.c.add(3);
+      const q1 = G.area.querySelector('.q-big').textContent, wrong = $$(G.area, '.opt').find((b) => !b._ok), right = $$(G.area, '.opt').find((b) => b._ok);
+      tap(w, wrong);
+      const s1 = G.c.score, shown = right.classList.contains('good') && G.area.querySelector('.opts').classList.contains('locked');
+      tap(w, right); const s2 = G.c.score;
+      await tick(1000);
+      ok(s1 === 2 && shown && s2 === 2 && G.area.querySelector('.q-big').textContent !== q1 && !G.area.querySelector('.opts').classList.contains('locked'), '4지선다: 틀리면 -1점 · 정답 표시 · 잠긴 동안 무시 · 다음 문제로 넘어감(지워 가며 찍기 불가)');
+      G.stop();
+      // 같은 번호의 문제는 맞히든 틀리든 모든 팀이 같다
+      const seqOf = async (pattern) => { const g = mountGame('gugu', 4242), out = []; for (const good of pattern) { out.push(g.area.querySelector('.q-big').textContent); tap(w, $$(g.area, '.opt').find((b) => !!b._ok === good)); if (!good) await tick(960); } g.stop(); return out.join('|'); };
+      ok((await seqOf([true, true, true, true, true, true])) === (await seqOf([false, true, false, true, true, false])), '구구단: 틀려도 문제 순서는 다른 팀과 같음');
+      // 구구단 13번째부터 큰 수
+      G = mountGame('gugu', 5); const firsts = [];
+      for (let i = 0; i < 16; i++) { firsts.push(+G.area.querySelector('.q-big').textContent.split('×')[0]); tap(w, $$(G.area, '.opt').find((b) => b._ok)); }
+      ok(firsts.slice(0, 12).every((a) => a <= 9) && firsts.slice(12).every((a) => a >= 11) && G.c.score === 16, '구구단: 12번까지 한 자리, 13번부터 (11~19) × 한 자리');
+      G.stop();
+      // 초성 퀴즈: 글자 수만으로는 못 맞힘
+      G = mountGame('chosung', 99); let sameLen = 0, oneMatch = 0; const NQ = 200;
+      for (let i = 0; i < NQ; i++) {
+        const big = G.area.querySelector('.q-big').textContent, labs = $$(G.area, '.opt').map((b) => b.textContent);
+        if (labs.length === 4 && labs.every((x) => x.length === big.length)) sameLen++;
+        if (labs.filter((x) => w.choOf(x) === big).length === 1) oneMatch++;
+        tap(w, $$(G.area, '.opt').find((b) => b._ok));
+      }
+      ok(oneMatch === NQ && sameLen >= NQ * 0.9 && G.c.score === NQ, '초성 퀴즈: 초성이 맞는 보기는 하나뿐 · 보기 글자 수가 같음(' + Math.round(sameLen / NQ * 100) + '%) → 글자 수만 세서는 못 맞힘');
+      G.stop();
+      // 가위바위보: 이겨라·져라·비겨라 모두 규칙대로 + 틀리면 멈춤
+      G = mountGame('rps', 31); const HANDS = ['✌️', '✊', '🖐️'], kinds = {};
+      for (let i = 0; i < 45; i++) {
+        const ord = G.area.querySelector('.order').textContent, opp = HANDS.indexOf(G.area.querySelector('.hand').textContent);
+        const t = ord.startsWith('이겨') ? (opp + 1) % 3 : ord.startsWith('져') ? (opp + 2) % 3 : opp; kinds[ord] = (kinds[ord] || 0) + 1;
+        tap(w, $$(G.area, '.hands .opt')[t]); await tick(135);
+      }
+      ok(G.c.score === 45 && kinds['이겨라!'] && kinds['져라!'] && kinds['비겨라!'], '가위바위보: 이겨라·져라·비겨라 45문제를 규칙대로 내면 45점 (' + JSON.stringify(kinds) + ')');
+      { const ord = G.area.querySelector('.order').textContent, opp = HANDS.indexOf(G.area.querySelector('.hand').textContent), t = ord.startsWith('이겨') ? (opp + 1) % 3 : ord.startsWith('져') ? (opp + 2) % 3 : opp;
+        tap(w, $$(G.area, '.hands .opt')[(t + 1) % 3]); const a1 = G.c.score, locked = G.area.querySelector('.hands').classList.contains('locked');
+        for (let k = 0; k < 3; k++) tap(w, $$(G.area, '.hands .opt')[k]);
+        ok(a1 === 44 && locked && G.c.score === 44, '가위바위보: 틀리면 -1점 + 잠깐 멈춤(그동안 세 단추를 다 눌러도 그대로)'); }
+      G.stop();
+      // 왼쪽 오른쪽
+      G = mountGame('arrow', 8);
+      const arrowAns = () => { const dir = G.area.querySelector('.arrow').textContent === '◀' ? 0 : 1, rev = G.area.querySelector('.arrow').classList.contains('rev'); return rev ? 1 - dir : dir; };
+      for (let i = 0; i < 30; i++) tap(w, $$(G.area, '.lr .opt')[arrowAns()]);
+      const a30 = G.c.score; tap(w, $$(G.area, '.lr .opt')[1 - arrowAns()]); const a31 = G.c.score;
+      tap(w, $$(G.area, '.lr .opt')[arrowAns()]);
+      ok(a30 === 30 && a31 === 29 && G.c.score === 29 && G.area.querySelector('.lr').classList.contains('locked'), '왼쪽 오른쪽: 틀리면 -1점 + 잠깐 멈춤(바로 이어 누른 정답도 무시)');
+      G.stop();
+      // 숫자 사냥
+      G = mountGame('hunt', 3);
+      const cellOf = (v) => $$(G.area, '.cell').find((b) => b.textContent === String(v));
+      tap(w, cellOf(1)); tap(w, cellOf(9)); const h1 = G.c.score, hm = G.area.querySelector('.grid').classList.contains('miss'); tap(w, cellOf(2)); const h2 = G.c.score;
+      await tick(560); tap(w, cellOf(2));
+      ok(h1 === 1 && hm && h2 === 1 && G.c.score === 2, '숫자 사냥: 틀린 칸을 누르면 0.5초 멈춤(그동안 맞는 칸도 안 됨) → 마구 두드리기 불가');
+      G.stop();
+      // 두더지: 빈 구멍 헛손질
+      G = mountGame('mole', 11); await tick(30);
+      const empty = $$(G.area, '.hole').find((b) => !b.dataset.k), up = $$(G.area, '.hole').find((b) => b.dataset.k === 'm' || b.dataset.k === 'g');
+      tap(w, empty); const mm = G.area.querySelector('.grid').classList.contains('miss'); if (up) tap(w, up);
+      ok(mm && G.c.score === 0, '두더지: 빈 구멍을 누르면 잠깐 멈춤(그동안 두더지를 눌러도 안 잡힘)');
+      G.stop();
+      // 줄 지우기: 놓기는 +1
+      G = mountGame('lines', 21); tap(w, G.area.querySelector('.bcell'));
+      ok(G.c.score === 1, '줄 지우기: 블록을 놓으면 +1점(칸 수만큼이 아님)');
+      for (let i = 0; i < 400 && G.c.score >= 0; i++) { const cs = $$(G.area, '.bcell'); tap(w, cs[(i * 13) % cs.length]); }
+      ok(/-5|줄 지움|고르고/.test(G.area.querySelector('.q-sub').textContent) && G.c.score >= 0, '줄 지우기: 아무 데나 400번 놓아도 오류 없이 진행(막히면 -5점 새 판) — 점수 ' + G.c.score);
+      G.stop();
+    }
     // 씨앗이 다르면 문제가 달라지는 게임이 충분히 있어야(문제 순서가 고정이 아님)
     let diff = 0; for (const id of ids) { try { const a = mountGame(id, 1); const sa = shape(a.area); a.stop(); const b = mountGame(id, 987654); const sb = shape(b.area); b.stop(); if (sa !== sb) diff++; } catch (e) { /* 위에서 이미 봄 */ } }
     ok(diff >= 8, '씨앗이 다르면 문제도 달라지는 게임이 여럿 (' + diff + '종)');

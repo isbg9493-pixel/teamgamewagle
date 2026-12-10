@@ -74,22 +74,26 @@ function juiceFor(def, scoreEl, area) {
   };
 }
 
-/* 4지선다 공통 틀: makeQ()는 {big, sub, choices:[{label, ok}]}를 돌려준다 */
+/* 4지선다 공통 틀: makeQ()는 {big, sub, choices:[{label, ok}]}를 돌려준다
+   2026-12-10 헛점 막기: 예전에는 틀려도 0.8초만 멈추고 같은 문제를 다시 고를 수 있어서, 아무거나 빨리 눌러 하나씩 지워 가는 게
+   아는 것만큼 빨랐다(홀짝은 찍는 쪽이 더 빨랐다). 이제 틀리면 -1점 + 정답을 초록으로 보여 주고 + 다음 문제로 넘어간다 → 찍으면 손해. */
 function quiz(el, c, makeQ) {
   var sub = h('div', { class: 'q-sub' }), big = h('div', { class: 'q-big' }), opts = h('div', { class: 'grid g2 opts' });
   var lock = false;
   el.append(sub, big, opts);
   function next() {
-    var q = makeQ();
+    var q = makeQ(), btns = [];
     sub.textContent = q.sub || ''; big.textContent = q.big;
     opts.replaceChildren.apply(opts, q.choices.map(function (ch) {
       var b = h('button', { class: 'opt', type: 'button' }, ch.label);
+      b._ok = ch.ok; btns.push(b);
       return onTap(b, function () {
         if (lock || c.dead) return;
         if (ch.ok) { c.add(1); next(); big.classList.remove('ok'); void big.offsetWidth; big.classList.add('ok'); }
         else {
-          lock = true; b.classList.add('bad'); opts.classList.add('locked');
-          c.later(function () { lock = false; opts.classList.remove('locked'); }, 800);
+          lock = true; c.add(-1); b.classList.add('bad'); opts.classList.add('locked');
+          btns.forEach(function (x) { if (x._ok) x.classList.add('good'); });
+          c.later(function () { lock = false; opts.classList.remove('locked'); next(); }, 900);
         }
       });
     }));
@@ -116,6 +120,9 @@ var WORDS = {
   '과학': ['자석', '현미경', '화산', '지진', '광합성', '태양계', '온도계', '돋보기', '전구', '건전지', '화석', '증발']
 };
 
+var ALL_WORDS = [];
+Object.keys(WORDS).forEach(function (k) { WORDS[k].forEach(function (w) { if (ALL_WORDS.indexOf(w) < 0) ALL_WORDS.push(w); }); });
+
 var GAMES = {
   tap: { name: '연타왕', ico: '👆', cat: '순발력', how: '빨간 버튼을 최대한 많이 눌러! 여러 손가락이 한꺼번에 눌러도 돼.',
     mount: function (el, c) {
@@ -137,15 +144,22 @@ var GAMES = {
       el.append(speed, pad);
     } },
 
-  mole: { name: '두더지 잡기', ico: '🐹', cat: '순발력', how: '두더지를 잡으면 +1점, 반짝이는 황금 두더지는 +3점! 폭탄을 누르면 -2점이니까 조심!',
+  mole: { name: '두더지 잡기', ico: '🐹', cat: '순발력', how: '두더지를 잡으면 +1점, 반짝이는 황금 두더지는 +3점! 폭탄을 누르면 -2점. 빈 구멍을 마구 두드리면 잠깐 손이 멈춰. 갈수록 빨라져!',
     mount: function (el, c) {
-      var holes = [], grid = h('div', { class: 'grid g3' });
+      var holes = [], grid = h('div', { class: 'grid g3' }), miss = false, t0 = performance.now();
       function clear(b) { b.dataset.k = ''; b.textContent = ''; b.classList.remove('up', 'gold'); }
       for (var i = 0; i < 9; i++) (function () {
         var b = h('button', { class: 'hole', type: 'button', 'aria-label': '구멍' });
         b.dataset.k = '';
         onTap(b, function () {
-          var k = b.dataset.k; if (!k) return;
+          if (miss || c.dead) return;
+          var k = b.dataset.k;
+          if (!k) {
+            /* 헛손질: 예전에는 빈 구멍을 눌러도 아무 일이 없어서 열 손가락으로 아홉 구멍을 계속 두드리면 보지 않고도 다 잡혔다 → 0.35초 손 멈춤 */
+            miss = true; grid.classList.add('miss'); flash(b, 'bad', 200);
+            c.later(function () { miss = false; grid.classList.remove('miss'); }, 350);
+            return;
+          }
           clear(b);
           /* 맞힌 자리에 잠깐 '뿅' 그림이 남는다(다음 두더지가 나오면 덮어씀) */
           b.textContent = k === 'b' ? '💥' : '😵'; b.classList.add('bonk');
@@ -159,35 +173,45 @@ var GAMES = {
       })();
       el.append(grid);
       (function spawn() {
-        var free = holes.filter(function (b) { return !b.dataset.k; });
-        if (free.length) {
-          var b = free[Math.floor(c.rng() * free.length)], r = c.rng(), bomb = r < 0.2, gold = r > 0.92, token = {};
+        /* 난수는 늘 네 번 뽑는다(자리·종류·머무는 시간·다음까지) — 구멍이 꽉 찼을 때 덜 뽑으면 팀마다 그 뒤 순서가 달라졌다 */
+        var r1 = c.rng(), r = c.rng(), r3 = c.rng(), r4 = c.rng();
+        var fast = Math.max(0.6, 1 - (performance.now() - t0) / 75000);   // 시간이 갈수록 빨라짐: 30초에 0.6배까지
+        var at = Math.floor(r1 * 9), b = null;
+        for (var k = 0; k < 9; k++) { var cand = holes[(at + k) % 9]; if (!cand.dataset.k) { b = cand; break; } }   // 뽑힌 자리가 차 있으면 옆 빈 구멍
+        if (b) {
+          var bomb = r < 0.2, gold = r > 0.92, token = {};
           /* 황금 두더지(8%): +3점, 조금 더 빨리 숨는다 */
           b.dataset.k = bomb ? 'b' : gold ? 'g' : 'm'; b.textContent = bomb ? '💣' : '🐹'; b.classList.add('up'); b.classList.toggle('gold', gold); b._t = token;
-          c.later(function () { if (b._t === token && b.dataset.k) clear(b); }, (gold ? 650 : 850) + c.rng() * 350);
+          c.later(function () { if (b._t === token && b.dataset.k) clear(b); }, ((gold ? 650 : 850) + r3 * 350) * Math.max(0.75, fast));
         }
-        c.later(spawn, 380 + c.rng() * 320);
+        c.later(spawn, (380 + r4 * 320) * fast);
       })();
     } },
 
-  rps: { name: '가위바위보', ico: '✌️', cat: '순발력', how: '화면의 손을 보고 "이겨라"면 이기는 손, "져라"면 지는 손을 내. 틀리면 -1점!',
+  rps: { name: '가위바위보', ico: '✌️', cat: '순발력', how: '화면의 손을 보고 "이겨라"면 이기는 손, "져라"면 지는 손, "비겨라"면 같은 손을 내. 틀리면 -1점에 잠깐 멈춰!',
     mount: function (el, c) {
       var HANDS = [['✌️', '가위'], ['✊', '바위'], ['🖐️', '보']];
       var order = h('div', { class: 'order' }), hand = h('div', { class: 'hand' }), row = h('div', { class: 'hands' });
-      var target = 0, lock = false;
+      var target = 0, lock = false, qn = 0;
       function next() {
-        var opp = Math.floor(c.rng() * 3), win = c.rng() < 0.7;
-        target = win ? (opp + 1) % 3 : (opp + 2) % 3;
+        /* 난이도: 처음엔 '이겨라'가 많고(70%), 뒤로 갈수록 '져라'가 늘고, 9번째부터는 '비겨라'도 섞인다. 문제 번호로 정해서 모든 팀이 같다 */
+        qn++;
+        var opp = Math.floor(c.rng() * 3), r = c.rng();
+        var pWin = qn <= 6 ? 0.7 : qn <= 14 ? 0.55 : 0.42, pTie = qn > 8 ? 0.18 : 0;
+        var kind = r < pTie ? 'tie' : r < pTie + pWin ? 'win' : 'lose';
+        target = kind === 'win' ? (opp + 1) % 3 : kind === 'lose' ? (opp + 2) % 3 : opp;
         hand.textContent = HANDS[opp][0];
-        order.textContent = win ? '이겨라!' : '져라!';
-        order.classList.toggle('rev', !win);
+        order.textContent = kind === 'win' ? '이겨라!' : kind === 'lose' ? '져라!' : '비겨라!';
+        order.classList.toggle('rev', kind === 'lose'); order.classList.toggle('tie', kind === 'tie');
       }
       HANDS.forEach(function (hd, k) {
         var b = h('button', { class: 'opt', type: 'button' }, hd[0], h('small', null, hd[1]));
         onTap(b, function () {
           if (lock || c.dead) return;
-          if (k === target) c.add(1); else { c.add(-1); flash(b, 'bad'); }
-          lock = true; c.later(function () { lock = false; }, 120);
+          var good = k === target;
+          if (good) c.add(1); else { c.add(-1); flash(b, 'bad'); row.classList.add('locked'); }
+          /* 틀리면 0.45초 멈춤: 세 단추를 번갈아 두드리는 찍기를 느리게 */
+          lock = true; c.later(function () { lock = false; row.classList.remove('locked'); }, good ? 120 : 450);
           next();
         });
         row.appendChild(b);
@@ -196,22 +220,29 @@ var GAMES = {
       next();
     } },
 
-  arrow: { name: '왼쪽 오른쪽', ico: '↔️', cat: '순발력', how: '초록 화살표는 같은 쪽, 빨간 화살표는 반대쪽을 눌러. 틀리면 -1점!',
+  arrow: { name: '왼쪽 오른쪽', ico: '↔️', cat: '순발력', how: '초록 화살표는 같은 쪽, 빨간 화살표는 반대쪽을 눌러. 틀리면 -1점에 잠깐 멈춰! 갈수록 빨간 화살표가 많아져.',
     mount: function (el, c) {
       var order = h('div', { class: 'order' }), arrow = h('div', { class: 'arrow', 'aria-live': 'polite' }), row = h('div', { class: 'lr' });
-      var target = 'L';
+      var target = 'L', lock = false, qn = 0;
       function next() {
-        var dir = c.rng() < 0.5 ? 'L' : 'R', rev = c.rng() < 0.3;
+        qn++;
+        var dir = c.rng() < 0.5 ? 'L' : 'R', rev = c.rng() < (qn <= 10 ? 0.3 : qn <= 25 ? 0.42 : 0.5);   // 반대로! 가 30% → 50%
         target = rev ? (dir === 'L' ? 'R' : 'L') : dir;
         arrow.textContent = dir === 'L' ? '◀' : '▶';
         arrow.classList.toggle('rev', rev); order.classList.toggle('rev', rev);
         order.textContent = rev ? '반대로!' : '같은 쪽!';
+        arrow.classList.remove('pop'); void arrow.offsetWidth; arrow.classList.add('pop');   // 같은 화살표가 이어져도 새 문제인 걸 알게
       }
       [['L', '◀ 왼쪽'], ['R', '오른쪽 ▶']].forEach(function (d) {
         var b = h('button', { class: 'opt', type: 'button' }, d[1]);
         onTap(b, function () {
-          if (c.dead) return;
-          if (d[0] === target) c.add(1); else { c.add(-1); flash(b, 'bad'); }
+          if (lock || c.dead) return;
+          if (d[0] === target) c.add(1);
+          else {
+            /* 틀리면 0.4초 멈춤: 두 단추를 번갈아 마구 누르면(반반 확률) 점수가 0 아래로 안 내려가는 것을 이용해 조금씩 쌓을 수 있었다 */
+            c.add(-1); flash(b, 'bad'); lock = true; row.classList.add('locked');
+            c.later(function () { lock = false; row.classList.remove('locked'); }, 400);
+          }
           next();
         });
         row.appendChild(b);
@@ -220,9 +251,9 @@ var GAMES = {
       next();
     } },
 
-  hunt: { name: '숫자 사냥', ico: '🔟', cat: '두뇌', how: '1부터 차례대로 숫자를 찾아 눌러! 누른 칸에는 더 큰 숫자가 새로 나와.',
+  hunt: { name: '숫자 사냥', ico: '🔟', cat: '두뇌', how: '1부터 차례대로 숫자를 찾아 눌러! 누른 칸에는 더 큰 숫자가 새로 나와. 틀린 칸을 누르면 잠깐 멈춰.',
     mount: function (el, c) {
-      var N = 16, next = 1, nums = [], strong = h('strong', null, '1');
+      var N = 16, next = 1, nums = [], strong = h('strong', null, '1'), lock = false;
       for (var i = 1; i <= N; i++) nums.push(i);
       shuffle(nums, c.rng);
       var grid = h('div', { class: 'grid g4' });
@@ -230,28 +261,36 @@ var GAMES = {
         var b = h('button', { class: 'cell num', type: 'button' }, String(v));
         b._v = v;
         onTap(b, function () {
-          if (c.dead) return;
+          if (lock || c.dead) return;
           if (b._v === next) {
             c.add(1); next++; b._v += N; b.textContent = b._v; strong.textContent = next; flash(b, 'good', 180);
-          } else flash(b, 'bad');
+          } else {
+            /* 틀린 칸을 누르면 0.5초 멈춤: 예전에는 벌이 없어서 열여섯 칸을 여러 손가락으로 두드리면 숫자를 안 찾아도 올라갔다 */
+            flash(b, 'bad'); lock = true; grid.classList.add('miss');
+            c.later(function () { lock = false; grid.classList.remove('miss'); }, 500);
+          }
         });
         grid.appendChild(b);
       });
       el.append(h('div', { class: 'q-sub' }, '다음 숫자', strong), grid);
     } },
 
-  gugu: { name: '구구단 릴레이', ico: '✖️', cat: '두뇌', how: '구구단 답을 골라! 틀리면 잠깐 멈추니까 한 명씩 돌아가며 정확하게.',
+  gugu: { name: '구구단 릴레이', ico: '✖️', cat: '두뇌', how: '구구단 답을 골라! 틀리면 -1점이고 정답을 보여 준 뒤 다음 문제로 넘어가. 찍지 말고 정확하게! 뒤로 갈수록 큰 수가 나와.',
     mount: function (el, c) {
+      var qn = 0;   // 몇 번째 문제인지 (모든 팀이 같은 번호에 같은 문제) — 13번째부터는 (11~19) × (한 자리)
       quiz(el, c, function () {
-        var a = 2 + Math.floor(c.rng() * 8), b = 2 + Math.floor(c.rng() * 8), ans = a * b;
+        qn++;
+        var a = 2 + Math.floor(c.rng() * 8), b = 2 + Math.floor(c.rng() * 8);
+        if (qn > 12) a += 9;
+        var ans = a * b;
         var cand = shuffle([a * (b + 1), a * (b - 1), (a + 1) * b, (a - 1) * b, ans + 10, ans - 10, ans + 2, ans - 2].filter(function (x) { return x > 0 && x !== ans; }), c.rng);
         var picks = [ans];
         cand.forEach(function (x) { if (picks.length < 4 && picks.indexOf(x) < 0) picks.push(x); });
-        return { sub: '구구단', big: a + ' × ' + b, choices: shuffle(picks, c.rng).map(function (v) { return { label: String(v), ok: v === ans }; }) };
+        return { sub: qn > 12 ? '큰 수 곱셈' : '구구단', big: a + ' × ' + b, choices: shuffle(picks, c.rng).map(function (v) { return { label: String(v), ok: v === ans }; }) };
       });
     } },
 
-  color: { name: '다른 색 찾기', ico: '🎨', cat: '두뇌', how: '혼자만 색이 다른 칸을 찾아 눌러! 갈수록 칸이 많아지고 색이 비슷해져.',
+  color: { name: '다른 색 찾기', ico: '🎨', cat: '두뇌', how: '혼자만 색이 다른 칸을 찾아 눌러! 갈수록 칸이 많아지고 색이 비슷해져. 틀리면 잠깐 멈춰.',
     mount: function (el, c) {
       var level = 1, lock = false, grid = h('div', { class: 'grid' });
       function next() {
@@ -264,7 +303,7 @@ var GAMES = {
           onTap(b, function () {
             if (lock || c.dead) return;
             if (i === odd) { c.add(1); level++; next(); }
-            else { lock = true; flash(b, 'bad'); c.later(function () { lock = false; }, 500); }
+            else { lock = true; flash(b, 'bad'); grid.classList.add('miss'); c.later(function () { lock = false; grid.classList.remove('miss'); }, 800); }   // 틀리면 0.8초 멈춤(칸을 하나씩 다 눌러 보는 것 막기)
           });
           cells.push(b);
         })(i);
@@ -304,14 +343,20 @@ var GAMES = {
       play();
     } },
 
-  chosung: { name: '초성 퀴즈', ico: '🔤', cat: '퀴즈', how: '초성을 보고 알맞은 낱말을 골라! 주제가 힌트야.',
+  chosung: { name: '초성 퀴즈', ico: '🔤', cat: '퀴즈', how: '초성을 보고 알맞은 낱말을 골라! 주제가 힌트야. 틀리면 -1점이니까 초성을 끝까지 맞춰 봐.',
     mount: function (el, c) {
       var cats = Object.keys(WORDS);
       el.classList.add('cho');
       quiz(el, c, function () {
         var cat = cats[Math.floor(c.rng() * cats.length)], list = WORDS[cat];
         var ans = list[Math.floor(c.rng() * list.length)], cho = choOf(ans);
-        var others = shuffle(list.filter(function (w) { return choOf(w) !== cho; }), c.rng).slice(0, 3);
+        /* 보기는 글자 수가 같은 낱말로: 예전에는 글자 수만 세어도 답이 나왔다(초성 'ㅈㅈ' 인데 보기에 두 글자 낱말이 하나뿐).
+           같은 주제에서 먼저 찾고, 모자라면 다른 주제의 같은 글자 수 낱말, 그래도 모자라면 글자 수가 다른 낱말로 채운다. 초성이 같은 낱말은 뺀다 */
+        var fit = function (w) { return w !== ans && choOf(w) !== cho; };
+        var same = shuffle(list.filter(function (w) { return fit(w) && w.length === ans.length; }), c.rng);
+        var wide = shuffle(ALL_WORDS.filter(function (w) { return fit(w) && w.length === ans.length && same.indexOf(w) < 0; }), c.rng);
+        var rest = shuffle(list.filter(function (w) { return fit(w) && w.length !== ans.length; }), c.rng);
+        var others = same.concat(wide, rest).slice(0, 3);
         return { sub: cat, big: cho, choices: shuffle(others.concat([ans]), c.rng).map(function (w) { return { label: w, ok: w === ans }; }) };
       });
     } },
@@ -710,7 +755,7 @@ var MORE_GAMES = {
       reset();
     } },
 
-  lines: { name: '줄 지우기', ico: '🧩', cat: '두뇌', how: '아래 블록을 고르고 판의 칸을 눌러 놓아! 블록의 왼쪽 위가 누른 칸에 놓여. 가로나 세로 한 줄을 채우면 +8점.',
+  lines: { name: '줄 지우기', ico: '🧩', cat: '두뇌', how: '아래 블록을 고르고 판의 칸을 눌러 놓아! 블록의 왼쪽 위가 누른 칸에 놓여. 놓을 때마다 +1점, 가로나 세로 한 줄을 채우면 +10점(두 줄을 한꺼번에 지우면 더!). 놓을 곳이 없어지면 -5점.',
     mount: function (el, c) {
       var N = 8, board = [], cells = [], tray = [], sel = 0, i;
       var SH = [
@@ -750,7 +795,7 @@ var MORE_GAMES = {
         if (!p) return;
         if (!fits(p.sh, r, q)) { flash(cells[r * N + q], 'bad'); return; }
         p.sh.forEach(function (o) { board[(r + o[0]) * N + q + o[1]] = p.hue; });
-        c.add(p.sh.length);
+        c.add(1);   // 놓기 +1 (예전: 블록 칸 수만큼 → 아무 데나 빨리 놓기만 해도 줄을 지우는 것보다 점수가 많았다)
         var clear = [], lines = 0, a, b;
         for (a = 0; a < N; a++) {
           var row = true, col = true;
@@ -759,12 +804,12 @@ var MORE_GAMES = {
           if (col) { lines++; for (b = 0; b < N; b++) clear.push(b * N + a); }
         }
         clear.forEach(function (k) { board[k] = 0; });
-        if (lines) { c.add(8 * lines); msg.textContent = lines + '줄 지움! +' + (8 * lines); }
+        if (lines) { var gain = 10 * lines + (lines > 1 ? 5 * (lines - 1) : 0); c.add(gain); msg.textContent = lines + '줄 지움! +' + gain; }
         tray[sel] = null;
         if (tray.every(function (x) { return !x; })) refill();
         else for (a = 0; a < tray.length; a++) if (tray[a]) { sel = a; break; }
         if (!tray.some(function (x) { return x && anyFit(x.sh); })) {
-          msg.textContent = '놓을 곳이 없어! 새 판으로';
+          msg.textContent = '놓을 곳이 없어! -5점, 새 판으로'; c.add(-5);   // 막 놓다가 막히면 손해
           for (a = 0; a < board.length; a++) board[a] = 0;
         }
         draw();
@@ -858,7 +903,7 @@ var MORE_GAMES = {
       });
     } },
 
-  oddeven: { name: '홀짝 계산기', ico: '🔢', cat: '두뇌', how: '계산 결과가 홀수인지 짝수인지 골라! 틀리면 잠깐 멈추니까 정확하게.',
+  oddeven: { name: '홀짝 계산기', ico: '🔢', cat: '두뇌', how: '계산 결과가 홀수인지 짝수인지 골라! 틀리면 -1점이라 찍으면 손해야. 정확하게!',
     mount: function (el, c) {
       var lv = 0;
       el.classList.add('oe');
@@ -878,21 +923,21 @@ var MORE_GAMES = {
       var COL = [['빨강', '#ff4d4d'], ['파랑', '#3d7bff'], ['노랑', '#f2c200'], ['초록', '#22c473']];
       var head = h('div', { class: 'q-sub' }), field = h('div', { class: 'playfield' });
       el.append(head, field);
-      var target = 0, tt = 0, spawn = 0, last = performance.now(), list = [];
+      var target = 0, tt = 0, tAll = 0, spawn = 0, last = performance.now(), list = [];
       function setTarget() {
         target = Math.floor(c.rng() * 4);
         head.replaceChildren(h('strong', { style: 'color:' + COL[target][1] }, COL[target][0]), ' 풍선만 터뜨려!');
       }
       setTarget();
       c.loop(function (now) {
-        var dt = Math.min(0.05, (now - last) / 1000); last = now; tt += dt; spawn -= dt;
+        var dt = Math.min(0.05, (now - last) / 1000); last = now; tt += dt; tAll += dt; spawn -= dt;
         if (tt > 7) { tt = 0; setTarget(); }
         if (spawn <= 0) {
-          spawn = 0.42;
+          spawn = Math.max(0.3, 0.46 - tAll * 0.004);   // 갈수록 풍선이 자주 나옴
           var col = c.rng() < 0.38 ? target : Math.floor(c.rng() * 4);
           var lab = c.rng() < 0.5 ? target : Math.floor(c.rng() * 4);
           var b = h('button', { class: 'balloon', type: 'button', style: '--b:' + COL[col][1] + ';left:' + (3 + c.rng() * 74) + '%' }, COL[lab][0]);
-          var o = { el: b, y: 1, v: 0.2 + c.rng() * 0.12, col: col, dead: false };
+          var o = { el: b, y: 1, v: (0.2 + c.rng() * 0.12) * (1 + Math.min(0.5, tAll * 0.012)), col: col, dead: false };
           onTap(b, function () {
             if (o.dead || c.dead) return;
             o.dead = true;
@@ -947,7 +992,7 @@ var MORE_GAMES = {
       reset();
     } },
 
-  trivia: { name: '상식 퀴즈', ico: '💡', cat: '퀴즈', how: '문제를 읽고 정답을 골라! 제한 시간 안에 많이 맞힐수록 점수가 커.',
+  trivia: { name: '상식 퀴즈', ico: '💡', cat: '퀴즈', how: '문제를 읽고 정답을 골라! 틀리면 -1점이고 정답을 알려 줘. 잘 읽고 골라!',
     mount: function (el, c) {
       var deck = shuffle(TRIVIA.slice(), c.rng), k = 0;
       el.classList.add('trivia');
