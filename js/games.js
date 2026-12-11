@@ -1,4 +1,4 @@
-/* 와글와글 팀게임 — 미니게임 25종
+/* 와글와글 팀게임 — 미니게임 30종
  * 원본 GAS 버전에서 옮긴 뒤 2026-12-08 '손맛' 업그레이드(juiceFor: 점수 팝업·콤보·효과음·진동·오답 흔들림)와
  * 게임별 개선(황금 두더지, 징글벨·돌림노래, 별 배경, 문제·낱말 추가 등)을 더했다.
  * 점수 규칙은 같은 씨앗(rng)으로 모든 팀이 똑같이 받는다 — 새 무작위 요소도 반드시 c.rng() 로.
@@ -101,13 +101,6 @@ function quiz(el, c, makeQ) {
   next();
 }
 
-var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-function choOf(word) {
-  return word.split('').map(function (ch) {
-    var code = ch.charCodeAt(0) - 0xAC00;
-    return (code >= 0 && code <= 11171) ? CHO[Math.floor(code / 588)] : ch;
-  }).join('');
-}
 var WORDS = {
   '과일': ['사과', '바나나', '포도', '수박', '딸기', '복숭아', '참외', '파인애플', '망고', '블루베리', '키위', '감귤'],
   '동물': ['호랑이', '코끼리', '기린', '다람쥐', '고양이', '강아지', '펭귄', '토끼', '거북이', '악어', '원숭이', '돌고래'],
@@ -343,24 +336,6 @@ var GAMES = {
       play();
     } },
 
-  chosung: { name: '초성 퀴즈', ico: '🔤', cat: '퀴즈', how: '초성을 보고 알맞은 낱말을 골라! 주제가 힌트야. 틀리면 -1점이니까 초성을 끝까지 맞춰 봐.',
-    mount: function (el, c) {
-      var cats = Object.keys(WORDS);
-      el.classList.add('cho');
-      quiz(el, c, function () {
-        var cat = cats[Math.floor(c.rng() * cats.length)], list = WORDS[cat];
-        var ans = list[Math.floor(c.rng() * list.length)], cho = choOf(ans);
-        /* 보기는 글자 수가 같은 낱말로: 예전에는 글자 수만 세어도 답이 나왔다(초성 'ㅈㅈ' 인데 보기에 두 글자 낱말이 하나뿐).
-           같은 주제에서 먼저 찾고, 모자라면 다른 주제의 같은 글자 수 낱말, 그래도 모자라면 글자 수가 다른 낱말로 채운다. 초성이 같은 낱말은 뺀다 */
-        var fit = function (w) { return w !== ans && choOf(w) !== cho; };
-        var same = shuffle(list.filter(function (w) { return fit(w) && w.length === ans.length; }), c.rng);
-        var wide = shuffle(ALL_WORDS.filter(function (w) { return fit(w) && w.length === ans.length && same.indexOf(w) < 0; }), c.rng);
-        var rest = shuffle(list.filter(function (w) { return fit(w) && w.length !== ans.length; }), c.rng);
-        var others = same.concat(wide, rest).slice(0, 3);
-        return { sub: cat, big: cho, choices: shuffle(others.concat([ans]), c.rng).map(function (w) { return { label: w, ok: w === ans }; }) };
-      });
-    } },
-
   stop10: { name: '10초를 멈춰라', ico: '⏱️', cat: '감각', quiet: true, how: '시작을 누르고 속으로 세다가 딱 10초에 멈춰! 3초 뒤엔 숫자가 숨어. 가장 가까운 기록이 점수.',
     mount: function (el, c) {
       var disp = h('div', { class: 'stop-disp' }, '0.00'), msg = h('div', { class: 'q-sub' }, '딱 10.00초에 멈춰!');
@@ -388,7 +363,7 @@ var GAMES = {
       el.append(msg, disp, b);
     } }
 };
-var GAME_ORDER = ['tap', 'mole', 'rps', 'arrow', 'hunt', 'gugu', 'color', 'memory', 'chosung', 'stop10'];
+var GAME_ORDER = ['tap', 'mole', 'rps', 'arrow', 'hunt', 'gugu', 'color', 'memory', 'stop10'];
 /* ═════════════════════ 추가 게임 15종 ═════════════════════ */
 function tone(freq, dur, vol, type) {
   try {
@@ -1004,6 +979,241 @@ var MORE_GAMES = {
     } }
 };
 Object.keys(MORE_GAMES).forEach(function (k) { GAMES[k] = MORE_GAMES[k]; });
+/* ═════ 2026-12-11 새 게임 6종 — 단순하지만 '눈치·참기·눈썰미'가 필요한 것들 (초성 퀴즈는 너무 쉬워서 뺐다) ═════
+   공통 원칙: 문제·시간표는 c.rng() 로만(모든 기기가 같은 차례), 틀리거나 마구 누르면 감점 + 잠깐 멈춤, 난이도는 문제 번호·지난 시간으로 */
+var NEW_GAMES = {
+  /* 🧊 얼음 땡: '땡'일 때만 연타, '얼음'이면 멈추기. 연타 실력보다 멈추는 눈치 — 얼음에 누르면 -3점 + 0.6초 멈춤 */
+  freeze: { name: '얼음 땡', ico: '🧊', cat: '함정', how: '"땡!"일 때는 마구 눌러 +1점씩! "얼음!"이 되면 바로 멈춰. 얼음일 때 누르면 -3점이야.',
+    mount: function (el, c) {
+      var label = h('span', null, '땡! 눌러!');
+      var pad = h('button', { class: 'fz-pad go', type: 'button', 'aria-label': '누르기' }, label);
+      var info = h('div', { class: 'q-sub' }, '얼음이 되면 손 떼기!');
+      el.append(info, pad);
+      var ice = false, iceAt = 0, lockTo = 0, n = 0;
+      /* 시간표: 땡 1.1~2.7초 → 얼음 0.9~2.1초 → … (뒤로 갈수록 땡이 짧아져 더 자주 바뀐다). 번갈아 한 번에 난수 한 개 */
+      function flip() {
+        ice = !ice; n++;
+        if (ice) iceAt = performance.now();
+        pad.className = 'fz-pad ' + (ice ? 'ice' : 'go');
+        label.textContent = ice ? '얼음!' : '땡! 눌러!';
+        var r = c.rng(), fast = Math.min(0.5, n * 0.03);
+        c.later(flip, ice ? 900 + r * 1200 : (1100 + r * 1600) * (1 - fast));
+      }
+      c.later(flip, 1500 + c.rng() * 1500);
+      onTap(pad, function () {
+        if (c.dead) return;
+        var now = performance.now();
+        if (now < lockTo) return;
+        if (!ice) { c.add(1); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); return; }
+        if (now - iceAt < 220) return;   // 바뀐 직후 0.22초는 봐준다(손이 이미 내려가던 중)
+        c.add(-3); lockTo = now + 600; flash(pad, 'bad', 500); info.textContent = '얼음인데 눌렀어! -3';
+        c.later(function () { info.textContent = '얼음이 되면 손 떼기!'; }, 900);
+      });
+    } },
+
+  /* 🎈 풍선 불기: 꾹 눌러 키우고 손을 떼면 그 크기만큼 점수. 풍선마다 터지는 크기가 달라서(숨김) 욕심을 부리면 0점.
+     짧게 톡톡 누르면 작은 풍선 = 0점이라 마구 누르기가 안 통한다 */
+  puff: { name: '풍선 불기', ico: '🎈', cat: '타이밍', quiet: true, how: '꾹 누르고 있으면 풍선이 커져. 손을 떼면 그 크기만큼 점수! 너무 욕심내면 펑 터져서 0점이야. 풍선이 떨리면 조심!',
+    mount: function (el, c) {
+      var bal = h('div', { class: 'pf-bal', 'aria-hidden': 'true' }, '🎈');
+      var stage = h('div', { class: 'pf-stage' }, bal);
+      var info = h('div', { class: 'q-sub' }, '꾹 눌러서 불고, 손을 떼면 점수!');
+      var btn = h('button', { class: 'pf-btn', type: 'button' }, '꾹 눌러 불기');
+      el.append(info, stage, btn);
+      var size = 0, limit = 0, held = false, wait = false, last = performance.now(), k = 0;
+      function fresh() { k++; size = 0; limit = 42 + c.rng() * 58; wait = false; bal.textContent = '🎈'; bal.className = 'pf-bal'; draw(); }   // 풍선 하나에 난수 한 개(터지는 크기 42~100)
+      function draw() { bal.style.transform = 'scale(' + (0.35 + size / 55).toFixed(3) + ')'; }
+      function bank() {
+        if (!held) return; held = false; btn.classList.remove('on');
+        if (wait || c.dead) return;
+        var pts = size < 15 ? 0 : Math.round(size / 8);   // 15 보다 작으면 0점(톡톡 누르기 막기), 가장 큰 풍선은 12점쯤
+        if (pts) { c.add(pts); tone(520 + size * 6, 0.12, 0.05); }
+        info.textContent = pts ? '크기 ' + Math.round(size) + ' → +' + pts + '점' : '너무 작아! 더 크게 불어봐';
+        wait = true; bal.classList.add('fly'); c.later(fresh, pts ? 500 : 350);
+      }
+      btn.addEventListener('pointerdown', function (e) { e.preventDefault(); if (!wait && !c.dead) { held = true; btn.classList.add('on'); } });
+      c.on(window, 'pointerup', bank); c.on(window, 'pointercancel', bank);
+      c.loop(function (now) {
+        var dt = Math.min(0.05, (now - last) / 1000); last = now;
+        if (!held || wait) return;
+        size += 34 * dt; draw();
+        bal.classList.toggle('shaky', size > limit * 0.78);   // 터지기 직전에만 떨린다 — 유일한 힌트
+        if (size >= limit) {
+          held = false; wait = true; btn.classList.remove('on');
+          bal.textContent = '💥'; bal.className = 'pf-bal pop'; tone(110, 0.25, 0.08, 'sawtooth');
+          info.textContent = '펑! 욕심이 과했어 (0점)';
+          c.later(fresh, 900);
+        }
+      });
+      fresh();
+    } },
+
+  /* 🥤 야바위 컵: 공이 든 컵을 보고, 섞인 뒤 그 컵을 고른다. 판마다 섞는 횟수가 늘고 빨라진다. 맞히면 섞은 횟수만큼(3~8점), 틀리면 -2 */
+  cups: { name: '야바위 컵', ico: '🥤', cat: '눈썰미', how: '공이 든 컵을 잘 봐! 컵이 섞인 뒤 공이 있는 컵을 눌러. 맞히면 섞은 만큼 점수, 틀리면 -2점.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }, '공이 어디 있는지 잘 봐!');
+      var table = h('div', { class: 'cu-table' }), cups = [], slot = [0, 1, 2], ball = 0, busy = true, round = 0;
+      for (var i = 0; i < 3; i++) {
+        var cup = h('button', { class: 'cu-cup', type: 'button', 'aria-label': '컵' }, h('span', { class: 'cu-top', 'aria-hidden': 'true' }), h('span', { class: 'cu-ball', 'aria-hidden': 'true' }, '⚽'));   // 컵은 css 로 그린 엎어 놓은 종이컵
+        cups.push(cup); table.appendChild(cup);
+      }
+      el.append(info, table);
+      function place(ms) { cups.forEach(function (cup, k) { cup.style.transition = 'transform ' + ms + 'ms ease-in-out'; cup.style.transform = 'translateX(' + ((slot[k] - 1) * 112) + '%)'; }); }
+      function show(k, on) { cups[k].classList.toggle('lift', on); cups[k].classList.toggle('has', on && k === ball); }
+      function play() {
+        round++; busy = true;
+        var swaps = Math.min(8, 2 + round), ms = Math.max(170, 430 - round * 32);   // 판 번호로 정한 난이도
+        ball = Math.floor(c.rng() * 3);
+        var plan = [];
+        for (var j = 0; j < swaps; j++) plan.push(Math.floor(c.rng() * 3));   // 0: 왼·가운데, 1: 가운데·오른, 2: 왼·오른 — 판마다 난수 1 + 섞는 횟수
+        cups.forEach(function (cup, k) { cup.className = 'cu-cup'; });
+        info.textContent = round + '번째 판 · ' + swaps + '번 섞어!';
+        show(ball, true);
+        c.later(function () { show(ball, false); }, 900);
+        var t = 1250;
+        plan.forEach(function (pk) {
+          c.later(function () {
+            var a = pk === 0 ? 0 : pk === 1 ? 1 : 0, b = pk === 0 ? 1 : 2;   // 자리 a 와 b 에 있는 컵을 맞바꾼다
+            var ka = slot.indexOf(a), kb = slot.indexOf(b); slot[ka] = b; slot[kb] = a; place(ms);
+          }, t); t += ms + 40;
+        });
+        c.later(function () { busy = false; info.textContent = '공은 어디에? 컵을 눌러!'; table.classList.add('ask'); }, t + 60);
+        return swaps;
+      }
+      var worth = 0;
+      cups.forEach(function (cup, k) {
+        onTap(cup, function () {
+          if (busy || c.dead) return;
+          busy = true; table.classList.remove('ask');
+          var good = k === ball;
+          cups[ball].classList.add('lift', 'has');
+          if (good) { c.add(worth); info.textContent = '정답! +' + worth; } else { c.add(-2); cup.classList.add('lift'); flash(cup, 'bad', 500); info.textContent = '아쉽다! -2'; }
+          c.later(function () { worth = play(); }, good ? 800 : 1200);
+        });
+      });
+      place(0);
+      worth = play();
+    } },
+
+  /* ⚖️ 어느 쪽이 클까: 식 두 개 중 값이 큰 쪽. 문제 번호가 올라갈수록 곱셈·두 자리 곱셈·섞은 식. 틀리면 -1 + 답을 보여 주고 다음 문제 */
+  bigger: { name: '어느 쪽이 클까', ico: '⚖️', cat: '두뇌', how: '두 식 가운데 값이 더 큰 쪽을 눌러! 틀리면 -1점이고 값을 알려 줘. 어림해서 빨리 고르는 게 요령이야.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), row = h('div', { class: 'bg-row' }), qn = 0, lock = false, cur = null;
+      var btn = [0, 1].map(function (k) {
+        var ex = h('b'), val = h('small');
+        var b = h('button', { class: 'opt bg-card', type: 'button' }, ex, val);
+        b._ex = ex; b._val = val; row.appendChild(b);
+        onTap(b, function () {
+          if (lock || c.dead || !cur) return;
+          var good = cur[k].v > cur[1 - k].v;
+          if (good) { c.add(1); next(); return; }
+          lock = true; c.add(-1); b.classList.add('bad'); row.classList.add('locked');
+          btn.forEach(function (x, i) { x._val.textContent = '= ' + cur[i].v; if (cur[i].v > cur[1 - i].v) x.classList.add('good'); });
+          c.later(function () { lock = false; next(); }, 1000);
+        });
+        return b;
+      });
+      /* 식 하나 = 난수 4개(종류 1 + 수 3). 종류는 문제 번호에 따라 넓어진다 */
+      function expr(lv) {
+        var K = c.rng(), A = c.rng(), B = c.rng(), C = c.rng();
+        var kinds = lv === 0 ? ['add', 'sub'] : lv === 1 ? ['add', 'sub', 'mul', 'mul'] : ['mul', 'mul2', 'mix', 'sub', 'mix'];
+        var kind = kinds[Math.floor(K * kinds.length)], a, b2, cc;
+        if (kind === 'add') { a = 3 + Math.floor(A * 40); b2 = 3 + Math.floor(B * 40); return { t: a + ' + ' + b2, v: a + b2 }; }
+        if (kind === 'sub') { a = 30 + Math.floor(A * 60); b2 = 2 + Math.floor(B * 27); return { t: a + ' − ' + b2, v: a - b2 }; }
+        if (kind === 'mul') { a = 2 + Math.floor(A * 8); b2 = 2 + Math.floor(B * 8); return { t: a + ' × ' + b2, v: a * b2 }; }
+        if (kind === 'mul2') { a = 11 + Math.floor(A * 9); b2 = 2 + Math.floor(B * 5); return { t: a + ' × ' + b2, v: a * b2 }; }
+        a = 2 + Math.floor(A * 8); b2 = 2 + Math.floor(B * 8); cc = 1 + Math.floor(C * 15);
+        return C < 0.5 ? { t: a + ' × ' + b2 + ' + ' + cc, v: a * b2 + cc } : { t: a + ' × ' + b2 + ' − ' + cc, v: a * b2 - cc };
+      }
+      function next() {
+        qn++;
+        var lv = qn <= 5 ? 0 : qn <= 12 ? 1 : 2, L = expr(lv), R = expr(lv);
+        if (L.v === R.v) R = { t: String(R.v + (qn % 2 ? 1 : -1)), v: R.v + (qn % 2 ? 1 : -1) };   // 값이 같으면 오른쪽을 1 다른 수로(난수를 더 뽑지 않는다)
+        cur = [L, R];
+        info.textContent = qn + '번 · 어느 쪽이 클까?';
+        row.classList.remove('locked');
+        btn.forEach(function (x, i) { x.classList.remove('bad', 'good'); x._ex.textContent = cur[i].t; x._val.textContent = ''; });
+      }
+      el.append(info, row);
+      next();
+    } },
+
+  /* 🧩 낱말 조립: 뒤섞인 글자를 차례대로 눌러 낱말 만들기(주제가 힌트). 4번째 문제부터 함정 글자 하나. 완성하면 글자 수만큼, 틀린 글자는 -1 + 0.5초 멈춤 */
+  scramble: { name: '낱말 조립', ico: '🧩', cat: '퀴즈', how: '뒤섞인 글자를 차례대로 눌러 낱말을 완성해! 주제가 힌트야. 틀린 글자를 누르면 -1점. 나중에는 필요 없는 글자도 섞여 있어.',
+    mount: function (el, c) {
+      el.classList.add('scr');
+      var info = h('div', { class: 'q-sub' }), slots = h('div', { class: 'scr-slots' }), tiles = h('div', { class: 'scr-tiles' });
+      el.append(info, slots, tiles);
+      var POOL = [];
+      Object.keys(WORDS).forEach(function (th) { WORDS[th].forEach(function (wd) { if (wd.length >= 3 && wd.length <= 5) POOL.push([th, wd]); }); });
+      var qn = 0, word = '', pos = 0, lock = false, lastIdx = -1;
+      function next() {
+        qn++;
+        var idx = Math.floor(c.rng() * POOL.length), extra = Math.floor(c.rng() * POOL.length);   // 문제마다 난수 2개 + 섞기
+        if (idx === lastIdx) idx = (idx + 1) % POOL.length;
+        lastIdx = idx;
+        var theme = POOL[idx][0]; word = POOL[idx][1]; pos = 0;
+        var chars = word.split('');
+        if (qn >= 4) { var d = POOL[extra][1].split('').filter(function (ch) { return word.indexOf(ch) < 0; })[0]; if (d) chars.push(d); }   // 함정 글자(낱말에 없는 글자)
+        chars = shuffle(chars, c.rng);
+        if (chars.join('') === word && chars.length > 1) chars.push(chars.shift());   // 섞었는데 그대로면 한 칸 돌린다
+        info.innerHTML = '주제 <strong></strong>'; info.querySelector('strong').textContent = theme;
+        slots.replaceChildren.apply(slots, word.split('').map(function () { return h('span', { class: 'scr-slot' }, ''); }));
+        tiles.replaceChildren.apply(tiles, chars.map(function (ch) {
+          var b = h('button', { class: 'opt scr-tile', type: 'button' }, ch);
+          return onTap(b, function () {
+            if (lock || c.dead || b.classList.contains('used')) return;
+            if (ch === word[pos]) {
+              b.classList.add('used'); slots.children[pos].textContent = ch; slots.children[pos].classList.add('on'); pos++;
+              if (pos === word.length) { c.add(word.length); lock = true; slots.classList.add('done'); c.later(function () { lock = false; slots.classList.remove('done'); next(); }, 450); }
+              return;
+            }
+            c.add(-1); lock = true; flash(b, 'bad', 400); tiles.classList.add('locked');
+            c.later(function () { lock = false; tiles.classList.remove('locked'); }, 500);
+          });
+        }));
+      }
+      next();
+    } },
+
+  /* 👀 몇 개일까: 점이 잠깐 보였다 사라지면 개수 고르기. 문제 번호가 올라갈수록 점이 많아지고 보이는 시간이 짧아진다. 틀리면 -1 + 다시 보여 주고 다음 문제 */
+  count: { name: '몇 개일까', ico: '👀', cat: '눈썰미', how: '점이 번쩍 나타났다 사라져! 몇 개였는지 골라. 하나씩 세면 늦어 — 한눈에 봐야 해. 틀리면 -1점.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), field = h('div', { class: 'ct-field' }), opts = h('div', { class: 'grid g2 opts ct-opts' });
+      el.append(info, field, opts);
+      var qn = 0, lock = true, CELLS = [];
+      for (var i = 0; i < 30; i++) CELLS.push(i);   // 6 × 5 칸 가운데 n 칸에 점 하나씩 → 점끼리 겹치지 않는다
+      function next() {
+        qn++; lock = true;
+        var lo = Math.min(9, 3 + Math.floor(qn / 3)), n = lo + Math.floor(c.rng() * 5);            // 3~7 → … → 9~13
+        var cells = shuffle(CELLS.slice(), c.rng).slice(0, n);
+        field.className = 'ct-field';
+        field.replaceChildren.apply(field, cells.map(function (cell) {
+          var jx = c.rng(), jy = c.rng();
+          return h('i', { class: 'ct-dot', style: 'left:' + (7 + ((cell % 6) + 0.15 + jx * 0.7) / 6 * 86).toFixed(1) + '%;top:' + (9 + (Math.floor(cell / 6) + 0.15 + jy * 0.7) / 5 * 82).toFixed(1) + '%' });   // 가장자리에서 점이 잘리지 않게 안쪽으로
+        }));
+        var off = Math.floor(c.rng() * 4), base = Math.max(1, n - off);   // 보기 4개 = 이어진 수 넷(정답 자리는 난수)
+        info.textContent = qn + '번 · 잘 봐!';
+        opts.classList.remove('locked'); opts.classList.add('wait');
+        opts.replaceChildren.apply(opts, [0, 1, 2, 3].map(function (k) {
+          var v = base + k, b = h('button', { class: 'opt', type: 'button' }, v + '개');
+          b._ok = v === n;
+          return onTap(b, function () {
+            if (lock || c.dead) return;
+            lock = true;
+            if (b._ok) { c.add(n >= 9 ? 2 : 1); next(); return; }
+            c.add(-1); b.classList.add('bad'); opts.classList.add('locked'); field.classList.remove('hide');   // 틀리면 점을 다시 보여 준다
+            Array.prototype.forEach.call(opts.children, function (x) { if (x._ok) x.classList.add('good'); });
+            c.later(next, 1100);
+          });
+        }));
+        c.later(function () { field.classList.add('hide'); opts.classList.remove('wait'); lock = false; info.textContent = qn + '번 · 몇 개였을까?'; }, Math.max(420, 950 - qn * 35));
+      }
+      next();
+    } }
+};
+Object.keys(NEW_GAMES).forEach(function (k) { GAMES[k] = NEW_GAMES[k]; });
 GAME_ORDER = ['tap', 'beat', 'shake', 'rub', 'mole', 'rps', 'run', 'piano', 'stop10', 'lemon',
   'react', 'stack', 'lines', 'bomb', 'dodge', 'oddeven', 'arrow', 'balloon', 'gugu', 'hunt',
-  'memory', 'safe', 'color', 'chosung', 'trivia'];
+  'memory', 'safe', 'color', 'trivia',
+  'freeze', 'puff', 'cups', 'bigger', 'scramble', 'count'];

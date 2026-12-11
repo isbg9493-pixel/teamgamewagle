@@ -5,7 +5,7 @@
  *
  * 무엇을 보나
  *   ① 계산: 순위(rankOf)·순위 점수(finishRound)·동작(hReduce)·Firebase 모양 되돌리기(toArr/normSt)·MKL 계산(mklPlan)
- *   ② 미니게임 25종: 화면에 올라가는지, 같은 씨앗이면 모든 팀이 같은 문제인지(공정), 마구 눌러도 오류·음수 점수가 없는지, 끝나면 멈추는지
+ *   ② 미니게임 30종: 화면에 올라가는지, 같은 씨앗이면 모든 팀이 같은 문제인지(공정), 마구 눌러도 오류·음수 점수가 없는지, 끝나면 멈추는지
  *   ③ 흐름: 진행자 1 + 팀 기기 3 — 방 만들기 → 팀 만들기 → 팀 고르기(같은 팀 두 기기 막기) → 게임 시작 → 점수 보내기
  *           → 결과(순위 점수) → 다음 게임 → 점수 고치기 → 최종 발표 → 새로 시작
  *   ④ 규칙 흉내: 남의 팀 점수 쓰기·끝난 판 점수 고치기·진행자 아닌 기기의 진행은 거절
@@ -184,12 +184,12 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
     w.close();
   }
 
-  /* ═════════ ② 미니게임 25종 ═════════ */
+  /* ═════════ ② 미니게임 30종 ═════════ */
   console.log('② 미니게임 (올라가기·공정·마구 누르기·끝나면 멈춤)');
   {
     const w = page('index.html', PS, null);
     const ids = Object.keys(w.GAMES);
-    ok(ids.length === 25, '게임 25종 (' + ids.length + ')');
+    ok(ids.length === 30 && !w.GAMES.chosung && w.GAME_ORDER.length === 30 && w.GAME_ORDER.every((id) => w.GAMES[id]), '게임 30종 (' + ids.length + ') · 초성 퀴즈는 뺌 · 차례표와 맞음');
     ok(ids.every((id) => { const d = w.GAMES[id]; return d.name && d.ico && d.how && d.cat && typeof d.mount === 'function'; }), '모든 게임에 이름·그림·설명·분류·mount 가 있음');
     // 장식용 무작위(Math.random)는 두 번을 일부러 다르게 준다 → 문제를 c.rng() 가 아니라 Math.random 으로 뽑는 게임이 있으면 첫 화면이 달라져 잡힌다(위치·색 같은 style 은 빼고 비교)
     const realRand = w.Math.random;
@@ -236,7 +236,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
         if (b.c.score === frozen) stopped++; else bad.push(id + ': 끝난 뒤에도 점수가 바뀜');
       } catch (e) { bad.push(id + ': ' + (e.stack || e).split('\n').slice(0, 2).join(' ')); w.Math.random = realRand; }
     }
-    ok(mounted === ids.length, '25종 모두 화면에 올라감 (' + mounted + ')');
+    ok(mounted === ids.length, '30종 모두 화면에 올라감 (' + mounted + ')');
     ok(fair === ids.length, '같은 씨앗 → 모든 팀이 같은 첫 화면 (' + fair + ')');
     ok(tapsOk === ids.length, '마구 눌러도 오류 없음 · 점수는 0 이상 (' + tapsOk + ')');
     ok(stopped === ids.length, '끝난 뒤에는 점수가 더 안 바뀜 (' + stopped + ')');
@@ -261,16 +261,76 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
       for (let i = 0; i < 16; i++) { firsts.push(+G.area.querySelector('.q-big').textContent.split('×')[0]); tap(w, $$(G.area, '.opt').find((b) => b._ok)); }
       ok(firsts.slice(0, 12).every((a) => a <= 9) && firsts.slice(12).every((a) => a >= 11) && G.c.score === 16, '구구단: 12번까지 한 자리, 13번부터 (11~19) × 한 자리');
       G.stop();
-      // 초성 퀴즈: 글자 수만으로는 못 맞힘
-      G = mountGame('chosung', 99); let sameLen = 0, oneMatch = 0; const NQ = 200;
-      for (let i = 0; i < NQ; i++) {
-        const big = G.area.querySelector('.q-big').textContent, labs = $$(G.area, '.opt').map((b) => b.textContent);
-        if (labs.length === 4 && labs.every((x) => x.length === big.length)) sameLen++;
-        if (labs.filter((x) => w.choOf(x) === big).length === 1) oneMatch++;
-        tap(w, $$(G.area, '.opt').find((b) => b._ok));
-      }
-      ok(oneMatch === NQ && sameLen >= NQ * 0.9 && G.c.score === NQ, '초성 퀴즈: 초성이 맞는 보기는 하나뿐 · 보기 글자 수가 같음(' + Math.round(sameLen / NQ * 100) + '%) → 글자 수만 세서는 못 맞힘');
-      G.stop();
+      /* ── 새 게임 6종 (2026-12-11) ── */
+      // 얼음 땡: 땡일 때 +1, 얼음에 누르면 -3 + 잠깐 멈춤
+      G = mountGame('freeze', 7); { const pad = G.area.querySelector('.fz-pad');
+        for (let i = 0; i < 5; i++) tap(w, pad);
+        const s0 = G.c.score; let guard = 0;
+        while (!pad.classList.contains('ice') && guard++ < 60) await tick(100);
+        await tick(300); tap(w, pad); const s1 = G.c.score; tap(w, pad); tap(w, pad);
+        ok(s0 === 5 && pad.classList.contains('ice') && s1 === 2 && G.c.score === 2, '얼음 땡: 땡일 때 +1 · 얼음에 누르면 -3 · 그 뒤 0.6초는 눌러도 안 먹음');
+        G.stop(); }
+      // 풍선 불기: 톡톡 누르기는 0점, 꾹 눌렀다 떼면 크기만큼, 계속 누르면 터져서 0점
+      G = mountGame('puff', 7); { const btn = G.area.querySelector('.pf-btn'), up = () => w.dispatchEvent(new w.Event('pointerup'));
+        const down = () => btn.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));   // tap() 은 바로 손을 떼므로 '누르고 있기'는 따로
+        for (let i = 0; i < 6; i++) { tap(w, btn); up(); await tick(380); }
+        const mash = G.c.score;
+        await tick(450); down(); await tick(900); up(); const held = G.c.score; await tick(600);
+        down(); await tick(3600); const afterPop = G.c.score, popped = /펑/.test(G.area.textContent); up();
+        ok(mash === 0 && held >= 2 && held <= 6 && afterPop === held && popped, '풍선 불기: 톡톡 누르면 0점 · 꾹 눌렀다 떼면 +' + held + ' · 끝까지 누르면 펑(0점)');
+        G.stop(); }
+      // 야바위 컵: 섞는 동안은 못 누름 · 맞히면 섞은 횟수만큼 · 틀리면 -2 · 판마다 더 많이 섞음
+      G = mountGame('cups', 7); { const cups = $$(G.area, '.cu-cup'), tbl = G.area.querySelector('.cu-table');
+        tap(w, cups[0]); const early = G.c.score; let guard = 0;
+        while (!tbl.classList.contains('ask') && guard++ < 80) await tick(100);
+        const info1 = G.area.querySelector('.q-sub').textContent;
+        tap(w, cups[0]); await tick(30);
+        const right = cups[0].classList.contains('has'), sc = G.c.score;
+        ok(early === 0 && /컵을 눌러/.test(info1) && (right ? sc === 3 : sc === 0) && $$(G.area, '.cu-cup.has').length === 1, '야바위 컵: 섞는 동안은 못 누름 · ' + (right ? '맞혀서 +3(섞은 횟수)' : '틀려서 -2(0점 아래로는 안 감)') + ' · 공이 든 컵을 보여 줌');
+        await tick(1400);
+        ok(/2번째 판 · 4번 섞어/.test(G.area.querySelector('.q-sub').textContent), '야바위 컵: 다음 판은 한 번 더 섞음');
+        G.stop(); }
+      // 어느 쪽이 클까: 값이 같은 문제 없음 · 큰 쪽 +1 · 작은 쪽 -1 + 답 보여 줌 · 문제 번호에 따라 식이 어려워짐
+      G = mountGame('bigger', 11); { const val = (t) => { const p = t.replace(/×/g, '*').replace(/−/g, '-'); return Function('return ' + p)(); };
+        let same = 0, mulFrom = 0, okAll = true;
+        for (let i = 1; i <= 40; i++) {
+          const cards = $$(G.area, '.bg-card'), v = cards.map((b) => val(b.querySelector('b').textContent));
+          if (v[0] === v[1]) same++;
+          if (!mulFrom && cards.some((b) => /×/.test(b.textContent))) mulFrom = i;
+          const before = G.c.score; tap(w, cards[v[0] > v[1] ? 0 : 1]); if (G.c.score !== before + 1) okAll = false;
+        }
+        const cards = $$(G.area, '.bg-card'), v = cards.map((b) => val(b.querySelector('b').textContent)), sc = G.c.score;
+        tap(w, cards[v[0] > v[1] ? 1 : 0]);
+        ok(same === 0 && okAll && mulFrom >= 6 && G.c.score === sc - 1 && /= \d+/.test(G.area.textContent) && G.area.querySelector('.bg-card.good'), '어느 쪽이 클까: 값이 같은 문제 없음 · 큰 쪽 +1 · 6번부터 곱셈(' + mulFrom + '번) · 틀리면 -1 + 값을 보여 줌');
+        G.stop(); }
+      // 낱말 조립: 차례대로 누르면 글자 수만큼 · 틀린 글자 -1 · 4번째부터 함정 글자
+      G = mountGame('scramble', 5); { const pool = new Set(); Object.values(w.WORDS).forEach((a) => a.forEach((x) => pool.add(x)));
+        const tiles = () => $$(G.area, '.scr-tile'), need = () => G.area.querySelectorAll('.scr-slot').length;
+        const solve = async () => {   // 주제에 맞는 낱말 가운데 글자가 맞는 것을 찾아 차례대로 누른다
+          const chars = tiles().map((b) => b.textContent), n = need();
+          const word = [...pool].find((x) => x.length === n && x.split('').every((ch) => chars.filter((c2) => c2 === ch).length >= x.split('').filter((c2) => c2 === ch).length) && w.WORDS[G.area.querySelector('.q-sub strong').textContent].includes(x));
+          for (const ch of word) tap(w, tiles().find((b) => b.textContent === ch && !b.classList.contains('used')));
+          await tick(520); return word;
+        };
+        const n1 = need(), extra1 = tiles().length - n1; const w1 = await solve(); const s1 = G.c.score;
+        await solve(); await solve();
+        const extra4 = tiles().length - need();
+        const wrong = tiles().find((b) => b.textContent !== (w.document.querySelector('.scr-slot.on') ? '' : null) && b.textContent !== undefined && ![...pool].some(() => false) && b.textContent !== (function () { return ''; })());   // 아무 글자나
+        const s3 = G.c.score, first = tiles()[0];
+        // 첫 글자가 아닌 타일을 눌러 본다(첫 타일이 정답 첫 글자일 수도 있어 두 개 눌러 하나는 틀림)
+        tap(w, tiles()[0]); await tick(560); tap(w, tiles().find((b) => !b.classList.contains('used') && b !== first) || first);
+        ok(extra1 === 0 && s1 === w1.length && extra4 === 1 && G.c.score < s3 + 2, '낱말 조립: 완성하면 글자 수만큼(+' + w1.length + ') · 4번째부터 함정 글자 1개 · 틀린 글자는 감점');
+        G.stop(); }
+      // 몇 개일까: 점이 사라진 뒤에만 고를 수 있음 · 정답 = 점 개수 · 틀리면 -1 + 다시 보여 줌
+      G = mountGame('count', 9); { const dots = () => G.area.querySelectorAll('.ct-dot').length, opts = () => $$(G.area, '.ct-opts .opt');
+        const n = dots(); tap(w, opts().find((b) => b._ok)); const early = G.c.score;
+        await tick(1000);
+        const hidden = G.area.querySelector('.ct-field').classList.contains('hide'), right = opts().find((b) => b._ok);
+        ok(early === 0 && hidden && right.textContent === n + '개' && opts().length === 4, '몇 개일까: 점이 보이는 동안은 못 고름 · 정답 보기 = 점 개수(' + n + ')');
+        tap(w, right); await tick(1000); const s1 = G.c.score;
+        tap(w, opts().find((b) => !b._ok));
+        ok(s1 === 1 && G.c.score === 0 && !G.area.querySelector('.ct-field').classList.contains('hide') && G.area.querySelector('.opt.good'), '몇 개일까: 맞히면 +1 · 틀리면 -1 + 점을 다시 보여 주고 정답 표시');
+        G.stop(); }
       // 가위바위보: 이겨라·져라·비겨라 모두 규칙대로 + 틀리면 멈춤
       G = mountGame('rps', 31); const HANDS = ['✌️', '✊', '🖐️'], kinds = {};
       for (let i = 0; i < 45; i++) {

@@ -467,7 +467,7 @@ body {
 .room-no b span { display: inline-block; min-width: .78em; text-align: center; padding: .1em .12em .06em; border-radius: .14em; color: var(--sun); background: linear-gradient(#0a1238 0 49%, #02061c 49% 52%, #0d174a 52%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); font-variant-numeric: tabular-nums; }   /* 넘기는 점수판 숫자 칸 */
 .tile { border: 0; border-left: 8px solid var(--k, var(--line)); background: #0e1750; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
 .tile[data-cat="순발력"] { --k: var(--flag); } .tile[data-cat="두뇌"] { --k: #7d97ff; } .tile[data-cat="퀴즈"] { --k: var(--sun); } .tile[data-cat="감각"] { --k: var(--mint); }
-.tile[data-cat="리듬"] { --k: #ff8ad8; } .tile[data-cat="몸으로"] { --k: #ff9a4d; } .tile[data-cat="타이밍"] { --k: #4fe3e0; } .tile[data-cat="함정"] { --k: #b48cff; }
+.tile[data-cat="눈썰미"] { --k: #9be15d; } .tile[data-cat="리듬"] { --k: #ff8ad8; } .tile[data-cat="몸으로"] { --k: #ff9a4d; } .tile[data-cat="타이밍"] { --k: #4fe3e0; } .tile[data-cat="함정"] { --k: #b48cff; }
 .tile .cat { color: var(--k, var(--mute)); }
 .tile.sel { background: var(--sun); color: var(--ink); border-left-color: var(--ink); box-shadow: 0 3px 0 rgba(0,0,0,.3), 0 0 0 3px rgba(255,210,63,.35); }
 .tile.sel .cat { color: #4a4f7a; }
@@ -618,3 +618,58 @@ body.s3d-tight .s3-tag.big i { font-size: clamp(18px, 2vw, 38px); }
 body.s3d-tight .s3-tag.mid b { font-size: clamp(13px, 1.2vw, 22px); }
 body.s3d-tight .s3-tag.mid i { font-size: clamp(15px, 1.5vw, 28px); }
 body.s3d-tight .s3-tag em { font-size: clamp(13px, 1.2vw, 22px); }
+
+/* ═════ 새 게임 6종 (2026-12-11) ═════ */
+/* 🧊 얼음 땡: 땡 = 토마토색 큰 단추, 얼음 = 얼음색으로 굳음 */
+.fz-pad { width: min(84vw, 54vh); aspect-ratio: 1; border-radius: 28%; border: 0; display: grid; place-items: center; font-family: var(--display); font-size: clamp(34px, 11vw, 64px); color: #fff; transition: background .08s, border-radius .12s; }
+.fz-pad span { pointer-events: none; }
+.fz-pad.go { background: var(--flag); box-shadow: 0 14px 0 #b0321f, 0 22px 30px rgba(0,0,0,.4); border-radius: 50%; }
+.fz-pad.ice { background: linear-gradient(160deg, #dff6ff, #8fd3f4 60%, #6bb8e6); color: #0b2a55; box-shadow: 0 14px 0 #4a8fc0, 0 0 0 6px rgba(223,246,255,.35), 0 22px 30px rgba(0,0,0,.4); }
+.fz-pad.hit { animation: press .09s; }
+.fz-pad.bad { animation: shake .25s 2; background: #7a2238; color: #fff; }
+/* 🎈 풍선 불기 */
+.pf-stage { flex: 1; min-height: 180px; max-height: 46vh; width: 100%; display: grid; place-items: end center; overflow: hidden; }
+.pf-bal { font-size: clamp(90px, 30vw, 170px); line-height: 1; transform-origin: 50% 100%; will-change: transform; }
+.pf-bal.shaky { animation: pfshake .12s linear infinite; }
+.pf-bal.fly { transition: translate .45s ease-in, opacity .45s; translate: 0 -120%; opacity: 0; }
+.pf-bal.pop { animation: pop .3s ease-out; }
+@keyframes pfshake { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
+.pf-btn { width: min(100%, 420px); border: 0; border-radius: 22px; padding: 24px 10px; background: var(--sun); color: var(--ink); font-family: var(--display); font-size: clamp(24px, 7vw, 36px); box-shadow: 0 8px 0 #b98d00; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pf-btn.on { transform: translateY(6px); box-shadow: 0 2px 0 #b98d00; background: #ffe27a; }
+/* 🥤 야바위 컵 */
+.cu-table { position: relative; width: min(100%, 460px); height: clamp(190px, 36vh, 280px); }
+.cu-cup { position: absolute; left: 36%; bottom: 8%; width: 28%; height: 60%; border: 0; background: transparent; padding: 0; }
+/* 엎어 놓은 종이컵: 위가 좁고 아래가 넓은 사다리꼴 + 흰 띠 */
+.cu-top { position: absolute; left: 6%; right: 6%; top: 0; bottom: 14%; z-index: 1; pointer-events: none; transition: translate .25s;
+  clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); border-radius: 10px;
+  background: linear-gradient(90deg, rgba(0,0,0,.18), rgba(255,255,255,.18) 35%, rgba(0,0,0,.12)), linear-gradient(#ff6b57 0 16%, #fff 16% 24%, #ff5a45 24% 100%); }
+.cu-ball { position: absolute; left: 0; right: 0; bottom: 14%; text-align: center; font-size: clamp(30px, 9vw, 46px); line-height: 1; opacity: 0; pointer-events: none; }
+.cu-cup::after { content: ""; position: absolute; left: 2%; right: 2%; bottom: 6%; height: 10%; border-radius: 50%; background: rgba(0,0,0,.35); z-index: 0; }
+.cu-cup.lift .cu-top { translate: 0 -42%; }
+.cu-cup.has .cu-ball { opacity: 1; }
+.cu-table.ask .cu-top { filter: brightness(1.12); }
+.cu-table.ask .cu-cup { cursor: pointer; }
+.cu-cup.bad { animation: shake .25s; }
+/* ⚖️ 어느 쪽이 클까 */
+.bg-row { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bg-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: clamp(150px, 34vh, 260px); padding: 12px 6px; }
+.bg-card b { font-family: var(--display); font-weight: 400; font-size: clamp(26px, 8.5vw, 50px); line-height: 1.15; word-break: keep-all; }
+.bg-card small { min-height: 1.3em; font-size: clamp(18px, 5vw, 26px); font-weight: 900; }
+.bg-row.locked .bg-card { opacity: .55; }
+.bg-row.locked .bg-card.good { opacity: 1; background: var(--mint); }
+.bg-row.locked .bg-card.bad { opacity: 1; }
+/* 🧩 낱말 조립 */
+.scr-slots { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.scr-slot { width: clamp(46px, 15vw, 72px); aspect-ratio: 1; border-radius: 14px; border: 3px dashed rgba(255,255,255,.4); display: grid; place-items: center; font-family: var(--display); font-size: clamp(28px, 9vw, 46px); color: var(--chalk); }
+.scr-slot.on { border-style: solid; border-color: var(--mint); background: rgba(54,217,154,.18); }
+.scr-slots.done .scr-slot { background: var(--mint); color: var(--ink); border-color: var(--mint); }
+.scr-tiles { width: 100%; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.scr-tile { width: clamp(58px, 19vw, 88px); aspect-ratio: 1; padding: 0; font-family: var(--display); font-weight: 400; font-size: clamp(30px, 10vw, 50px); }
+.scr-tile.used { opacity: .18; box-shadow: none; }
+.scr-tiles.locked .scr-tile { opacity: .5; }
+/* 👀 몇 개일까 */
+.ct-field { position: relative; width: min(100%, 460px); height: clamp(170px, 32vh, 250px); border-radius: 18px; background: #0a1238; box-shadow: inset 0 0 0 3px rgba(255,255,255,.14); }
+.ct-dot { position: absolute; width: 9%; aspect-ratio: 1; margin: -4.5% 0 0 -4.5%; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 3px rgba(0,0,0,.25); }
+.ct-field.hide .ct-dot { visibility: hidden; }
+.ct-field.hide::after { content: "?"; position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: clamp(60px, 20vw, 120px); color: rgba(255,255,255,.25); }
+.ct-opts.wait .opt { opacity: .35; }
