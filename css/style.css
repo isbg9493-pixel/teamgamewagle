@@ -515,6 +515,8 @@ body.s3d .h-main { overflow: hidden; }
 .s3-tag.lead i { color: var(--sun); }
 .s3-tag.big b { font-size: clamp(18px, 2vw, 38px); }
 .s3-tag.big i { font-size: clamp(22px, 2.6vw, 50px); }
+.s3-tag.mid b { font-size: clamp(15px, 1.5vw, 29px); }
+.s3-tag.mid i { font-size: clamp(18px, 2vw, 38px); }
 .s3-tag.sm b { font-size: clamp(12px, 1vw, 18px); }
 .s3-tag.sm i { font-size: clamp(13px, 1.2vw, 22px); color: var(--mute); }
 /* 대기실: 아래 띠를 비워 캐릭터 줄이 보이게, 자리 칩은 캐릭터가 대신한다 */
@@ -606,3 +608,13 @@ body.s3d .ready::after { display: none; }
 body.s3d.s3d-crew .lobby { margin-bottom: 36vh; }
 .s3-tag .s3-mem.nar { max-width: 7.4em; }
 .s3-tag .s3-mem.nar u { font-size: clamp(10px, .8vw, 14px); padding: 0 .35em; }
+/* 결과 아래 줄이 많을 때(9칸~, 개인전): 촘촘하게 여러 칸으로 — 줄이 넘쳐 아래가 잘리지 않게 */
+.res-list.rest.many { font-size: clamp(12px, 1.75vh, 21px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5em), 1fr)); gap: 4px 10px; max-height: 30%; }   /* 칸 너비를 글자 크기에 맞춤(큰 화면에서 이름이 잘리지 않게) */
+.res-list.rest.many .res-row { font-size: 1em; padding: 3px 10px; gap: 8px; grid-template-columns: 2.4em 1fr auto auto; border-left-width: 6px; }
+.res-list.rest.many .res-row .pt { min-width: 2.4em; }
+/* 좁은 화면의 시상대 이름표: 한 단계 작게 */
+body.s3d-tight .s3-tag.big b { font-size: clamp(15px, 1.5vw, 29px); }
+body.s3d-tight .s3-tag.big i { font-size: clamp(18px, 2vw, 38px); }
+body.s3d-tight .s3-tag.mid b { font-size: clamp(13px, 1.2vw, 22px); }
+body.s3d-tight .s3-tag.mid i { font-size: clamp(15px, 1.5vw, 28px); }
+body.s3d-tight .s3-tag em { font-size: clamp(13px, 1.2vw, 22px); }

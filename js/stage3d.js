@@ -270,7 +270,7 @@ Stage3D.podium = function (names, top, rest) {
     const st = S.steps[si], c = S.chars[x.t];
     st.th = st.full; st.delay = S.t + (si === 2 ? 0.35 : si === 1 ? 1.05 : 1.85); st.h = 0;
     c.tx = st.x; c.tz = 0; c.step = si; c.tyaw = 0; c.tsc = 1.15; c.tdim = 0; c.anim = 'cheer'; c.crown.visible = x.r === 1; setFace(c, 'happy'); c.tagOn = true;
-    setTag(c, '<b>' + (x.r === 1 ? '🥇 ' : x.r === 2 ? '🥈 ' : '🥉 ') + esc(names[x.t]) + '</b><i>' + x.s + '점</i><em>+' + x.p + '</em>', x.r === 1 ? 'lead big' : 'big');
+    setTag(c, '<b>' + (x.r === 1 ? '🥇 ' : x.r === 2 ? '🥈 ' : '🥉 ') + esc(names[x.t]) + '</b><i>' + x.s + '점</i><em>+' + x.p + '</em>', x.r === 1 ? 'lead big' : 'mid');   // 1등만 큰 이름표 — 2·3등까지 크면 셋이 서로 부딪혀 1등 이름표가 화면 위로 밀려 잘렸다
   });
   rest.forEach((x, k) => {
     const c = S.chars[x.t], side = k % 2 ? 1 : -1, j = Math.floor(k / 2);
@@ -278,7 +278,7 @@ Stage3D.podium = function (names, top, rest) {
     setTag(c, '<b>' + esc(names[x.t]) + '</b>' + (x.r ? '<i>' + x.r + '등</i>' : ''), 'sm');
   });
   const wide = (rest.length > 6 ? 1.38 : rest.length > 2 ? 1.08 : 1) * Math.max(1, 1.78 / camera.aspect);   // 팀이 많으면 아래 목록이 커지니 무대를 작게·위로
-  setCam([0, 3.2, 13.4 * wide], [0, 1.9, 0], [0, rest.length > 6 ? -0.15 : -0.07]);   // 무대를 위로 올려 아래 줄·단추에 단이 가리지 않게
+  setCam([0, 3.2, 13.4 * wide * (rest.length > 6 ? 1.1 : 1.04)], [0, 1.9, 0], [0, rest.length > 6 ? -0.11 : -0.05]);   // 무대를 위로 올려 아래 줄·단추에 단이 가리지 않게 — 너무 올리면 1등 이름표가 화면 위에서 잘린다
 };
 /** 최종 발표: 처음엔 모두 어둡게 뒤에 서 있고, finalReveal 로 한 팀씩 불이 켜진다 */
 Stage3D.final = function (names, order) {
@@ -367,6 +367,9 @@ function frame() {
  */
 function placeTags(W, Hh) {
   const still = S.mode === 'lobby' || S.mode === 'ready' || S.mode === 'podium' || S.mode === 'final';
+  /* 화면이 좁으면(가로가 세로의 1.6배 미만) 카메라가 멀어져 캐릭터가 작아진다 → 시상대 이름표도 한 단계 작게(css .s3d-tight), 안 그러면 서로 부딪혀 위로 밀린다 */
+  const tight = W / Hh < 1.6;
+  if (tight !== S.tight) { S.tight = tight; document.body.classList.toggle('s3d-tight', tight); S.chars.forEach((c) => { c.tagW = 0; }); }
   const vis = [];
   S.chars.forEach((c) => {
     if (!c.tagOn) { if (c.tag.style.display !== 'none') c.tag.style.display = 'none'; return; }
@@ -379,13 +382,13 @@ function placeTags(W, Hh) {
     vis.push(c);
   });
   if (still) {
-    const big = (c) => (/\bbig\b/.test(c.tag.className) ? 0 : 1);
+    const big = (c) => (/\bbig\b/.test(c.tag.className) ? 0 : /\bmid\b/.test(c.tag.className) ? 1 : 2);
     vis.sort((p, q) => big(p) - big(q) || p.sx - q.sx);   // 시상대의 큰 이름표가 먼저 제자리(0단)를 잡고, 나머지가 피한다
     const placed = [];
     vis.forEach((c) => {
       const step = c.tagH + 5, l = c.sx - c.tagW / 2 - 3, r = c.sx + c.tagW / 2 + 3;
       const rect = (L) => { const y0 = c.foot ? c.sy + L * step : c.sy - L * step - c.tagH; return [l, y0, r, y0 + c.tagH]; };
-      const free = (L) => { const R = rect(L); return !placed.some((p) => R[0] < p[2] && R[2] > p[0] && R[1] < p[3] && R[3] > p[1]); };
+      const free = (L) => { const R = rect(L); return R[1] >= 2 && R[3] <= Hh - 2 && !placed.some((p) => R[0] < p[2] && R[2] > p[0] && R[1] < p[3] && R[3] > p[1]); };   // 화면 밖으로 나가는 단은 고르지 않는다
       let L = [0, 1, 2, 3].find(free); if (L === undefined) L = 0;   // 가장 낮은 빈 단 (왼쪽부터 차례로 놓으니 서 있는 동안은 결과가 늘 같다)
       c.lv = L; placed.push(rect(L));
     });
@@ -393,6 +396,10 @@ function placeTags(W, Hh) {
   vis.forEach((c) => {
     const lift = still ? (c.lv || 0) * (c.tagH + 5) : 0;
     if (lift !== c.lift) { c.lift = lift; c.tag.style.setProperty('--lift', lift + 'px'); }
+    /* 이름표가 화면 밖으로 잘리지 않게: 위·아래·옆으로 넘치면 화면 안으로 당긴다(겹치더라도 잘리는 것보다 낫다) */
+    const hw = c.tagW / 2 + 4;
+    if (W > hw * 2) c.sx = Math.max(hw, Math.min(W - hw, c.sx));
+    if (c.foot) c.sy = Math.min(c.sy, Hh - 4 - lift - c.tagH); else c.sy = Math.max(c.sy, 4 + lift + c.tagH);
     c.tag.style.transform = 'translate(-50%,' + (c.foot ? '0' : '-100%') + ') translate(' + c.sx.toFixed(1) + 'px,' + c.sy.toFixed(1) + 'px)';
     c.tag.style.zIndex = String(1000 + Math.round(c.z * 10));
   });

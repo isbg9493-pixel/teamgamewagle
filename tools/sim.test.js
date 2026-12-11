@@ -489,7 +489,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
     db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
     st = hw.normSt(db.get(R + '/st'));
     ok(st.phase === 'result' && st.totals.join() === '100,90' && st.last.rows[0].s === 16 && st.last.rows[0].k === 2 && st.last.rows[1].k === 1, '결과: 빨강 평균 16(2명) 1등 · 파랑 평균 8(1명 — 꺼진 기기는 빼고) 2등');
-    ok(/2명 평균/.test(hw.document.body.textContent) && /우리 팀 1등/.test(P[0].document.body.textContent) && /팀 평균 16점/.test(P[0].document.body.textContent) && /내 점수 10점/.test(P[0].document.body.textContent), '결과 화면: 진행자 "2명 평균" · 참가자 "우리 팀 1등 · 팀 평균 · 내 점수"');
+    ok(/16점 \(2명\)/.test(hw.document.body.textContent) && /팀원 점수의 평균/.test(hw.document.body.textContent) && /우리 팀 1등/.test(P[0].document.body.textContent) && /팀 평균 16점/.test(P[0].document.body.textContent) && /내 점수 10점/.test(P[0].document.body.textContent), '결과 화면: 진행자 "16점 (2명)" + 평균 안내 · 참가자 "우리 팀 1등 · 팀 평균 · 내 점수"');
     save(hw, 'c-result'); save(P[0], 'c-presult');
     ok(errors.length === 0, '오류 없음' + (errors.length ? ': ' + errors[0] : ''));
     // 새로고침: 서버에 남은 내 칸으로 이어서

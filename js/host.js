@@ -699,7 +699,7 @@ function hPlay() {
 function hResult() {
   var st = H.st, n = st.names.length, last = st.last, def = GAMES[last.gameId], crew = modeOf(st) === 'crew';
   var body = h('div', { class: 'stage' }), btn;
-  var scTxt = function (x) { return x.s == null ? '미참여' : x.s + '점' + (crew && x.k ? ' · ' + x.k + '명 평균' : ''); };
+  var scTxt = function (x) { return x.s == null ? '미참여' : x.s + '점' + (crew && x.k ? ' (' + x.k + '명)' : ''); };   // 짧게 — 길면 좁은 줄에서 팀 이름이 잘린다(평균이라는 설명은 아래 안내 줄에)
   if (H.step === 0) {
     var rows = last.rows.slice().sort(function (a, b) { return (a.r || 99) - (b.r || 99) || a.t - b.t; });
     /* 🏆 시상대: 1~3등은 단상에(2등·1등·3등 순으로 서고 3등 → 2등 → 1등 차례로 솟음), 나머지는 아래 작은 줄로 */
@@ -721,7 +721,7 @@ function hResult() {
     })));
     /* 개인전에 사람이 많으면 4~12등까지만 — 나머지는 각자 자기 기기에서 등수를 본다 */
     var more = n > 20 && rest.length > 9 ? rest.length - 9 : 0;
-    if (rest.length) body.append(h('div', { class: 'res-list rest' }, (more ? rest.slice(0, 9) : rest).map(resRow), more ? h('p', { class: 'hint res-more' }, '… 그리고 ' + more + '명 (내 등수는 내 화면에서 확인!)') : null));
+    if (rest.length) body.append(h('div', { class: 'res-list rest' + (rest.length > 8 ? ' many' : '') }, (more ? rest.slice(0, 9) : rest).map(resRow), more ? h('p', { class: 'hint res-more' }, '… 그리고 ' + more + '명 (내 등수는 내 화면에서 확인!)') : null));
     btn = h('button', { class: 'btn primary big', type: 'button', 'data-primary': true, onclick: function () { H.step = 1; hApply(); } }, '전체 순위 보기', h('kbd', null, 'Space'));
     setTimeout(function () { fanfare(true); }, 200);
   } else {
