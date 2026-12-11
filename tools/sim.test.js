@@ -451,7 +451,11 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
     const mem = () => db.get(R + '/mem') || {};
     ok(mem().C0.n === '하늘' && mem().C0.t === 0 && mem().C0.on === true && mem().C3.n === '장난b' && P[0].P.me && P[0].P.team === 0, '들어가기: 이름(다듬음)·팀·접속 표시 저장');
     ok(/빨강 👥 하늘 · 구름/.test(P[0].document.body.textContent), '참가자 대기 화면에 같은 팀 친구 이름');
-    ok(/하늘 구름/.test(hw.document.querySelector('.seats').textContent) && /바다/.test(hw.document.querySelector('.seats').textContent) && /4명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실: 팀마다 들어온 팀원 이름 · 접속 4명');
+    { const tg = [...hw.document.querySelectorAll('.seats .nt')].map((x) => x.textContent), teams = hw.document.querySelectorAll('.seats .nt-team');
+      ok(teams.length === 2 && tg.join() === '하늘,구름,바다,장난b' && [...teams[0].querySelectorAll('.nt')].map((x) => x.textContent).join() === '하늘,구름' && hw.document.querySelectorAll('.seats .nt.on').length === 4 && /4명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실: 누르지 않아도 팀마다 이름표 · 접속 4명'); }
+    await P[2].pJoinMe({ n: '바다건너온친구', t: 1 }); await tick(120);
+    ok([...hw.document.querySelectorAll('.seats .nt')].some((x) => x.textContent === '바다건…' && x.title === '바다건너온친구') && hw.shortName('김하늘') === '김하늘' && hw.shortName('김수한무') === '김수한…', '이름표는 세 글자까지, 넘으면 … (전체 이름은 title)');
+    await P[2].pJoinMe({ n: '바다', t: 1 }); await tick(120);
     save(hw, 'c-lobby'); save(P[0], 'c-wait');
     // 들어온 사람 창 + 내보내기
     btn(hw, '들어온 사람 보기').click(); await tick(60);
@@ -526,7 +530,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
     P[0].document.getElementById('myname').value = '하늘'; P[0].document.querySelector('form').dispatchEvent(new P[0].Event('submit', { bubbles: true, cancelable: true })); await tick(120);
     await P[1].pJoinMe({ n: '구름' }); await P[2].pJoinMe({ n: '바다' }); await tick(150);
     ok(db.get(R + '/mem/S0').n === '하늘' && db.get(R + '/mem/S0').t == null && /하늘/.test(P[0].document.querySelector('h1').textContent), '이름만 넣고 들어가기(팀 없음)');
-    ok(['하늘', '구름', '바다'].every((n) => hw.document.querySelector('.seats').textContent.includes(n)) && /3명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실에 들어온 사람 이름 · 접속 3명');
+    ok([...hw.document.querySelectorAll('.seats .nt.on')].map((x) => x.textContent).join() === '하늘,구름,바다' && hw.document.querySelector('.seats').classList.contains('live') && /3명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실에 들어온 사람 이름표 · 접속 3명');
     save(hw, 's-lobby');
     hw.document.querySelector('.tile').click(); await tick(30);
     ok(!btn(hw, '게임 시작').disabled, '한 명이라도 들어오면 시작할 수 있음');

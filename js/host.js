@@ -503,6 +503,8 @@ function hMembers() {
   modal('👥 들어온 사람', box, [{ label: '닫기', kind: 'primary' }]);
 }
 /* 대기실에 세울 칸(이름·접속 여부·점수): 팀전은 팀, 개인전은 지금까지의 참가자 + 방금 들어온 사람 */
+/** 이름표용 짧은 이름: 세 글자까지, 넘으면 … (전체 이름은 [들어온 사람 보기] 창과 title 에) */
+function shortName(n) { var a = Array.from(String(n || '')); return a.length > 3 ? a.slice(0, 3).join('') + '…' : a.join(''); }
 function lobbyEnts() {
   var st = H.st, mode = modeOf(st), list = memList(H.mem);
   if (mode === 'team') return { names: st.names, on: H.seats, totals: st.totals };
@@ -552,7 +554,7 @@ function hLobby() {
       h('h2', null, mode === 'solo' ? 'QR 찍고 이름 넣기' : mode === 'crew' ? 'QR 찍고 내 이름·팀 고르기' : 'QR 찍고 팀 고르기'), qr,
       h('div', { class: 'room-no' }, '방 번호', h('b', { 'aria-label': H.room }, String(H.room).split('').map(function (d) { return h('span', { 'aria-hidden': 'true' }, d); }))),   // 점수판 숫자 칸
       h('p', { class: 'join-url' }, JOIN_URL),
-      h('p', { class: 'hint' }, '접속 ', cntEl, mode === 'team' ? ' · 초록 불이 켜진 팀이 들어온 팀이야.' : mode === 'crew' ? ' · 팀 옆 숫자가 들어온 팀원 수야.' : ' · 들어온 사람 이름이 여기에 떠.', whoBtn), seats),
+      h('p', { class: 'hint' }, '접속 ', cntEl, mode === 'team' ? ' · 초록 불이 켜진 팀이 들어온 팀이야.' : ' · 이름표가 들어온 사람이야.', whoBtn), seats),
     h('section', { class: 'card picker' },
       h('h2', null, st.round === 0 ? '첫 게임을 골라줘' : (st.round + 1) + '번째 게임을 골라줘', h('small', { class: 'mode-tag' }, MODE_INFO[mode].ico + ' ' + MODE_INFO[mode].name)),
       tileBox, how,
@@ -561,7 +563,7 @@ function hLobby() {
     try { new QRCode(qr, { text: JOIN_URL, width: 480, height: 480, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { qr.textContent = '아래 주소로 접속'; }
   } else qr.textContent = 'QR을 만들지 못했어. 아래 주소나 방 번호로 접속해줘.';
   if (H.pick) pick(H.pick);
-  return { update: function () {
+  return { cleanup: function () { document.body.classList.remove('s3d-big'); }, update: function () {
     var on = 0;
     if (mode === 'team') {
       seatEls.forEach(function (s, i) {
@@ -574,17 +576,32 @@ function hLobby() {
     }
     /* 각자 접속: 들어온 사람이 바뀔 때만 다시 그린다 (팀전 = 팀 칩 + 팀원 수, 개인전 = 이름 칩) */
     var E = lobbyEnts(), list = memList(H.mem), online = list.filter(function (m) { return m.on; }).length;
-    var sig = JSON.stringify([E.names, E.on, E.totals, H.st.round, mode === 'crew' ? list.map(function (m) { return m.t + m.n; }) : 0]);
+    var sig = JSON.stringify([E.names, E.on, E.totals, H.st.round, list.map(function (m) { return m.t + m.n + (m.on ? 1 : 0); })]);
     cntEl.textContent = online + '명' + (list.length > online ? ' (잠깐 끊김 ' + (list.length - online) + ')' : '');
     startBtn.disabled = !H.pick || !list.length;
     if (sig === lastSig) return; lastSig = sig;
-    seats.replaceChildren.apply(seats, E.names.map(function (nm, i) {
-      return h('span', { class: 'seat' + (E.on[i] ? ' on' : '') + (mode === 'solo' ? ' solo' : ''), style: mode === 'crew' ? '--c:' + teamColor(i, n) : null }, nm,
-        mode === 'crew' ? h('i', null, list.filter(function (m) { return m.t === i; }).map(function (m) { return m.n; }).join(' ') || '아직 없음') : null, h('b', null, H.st.round > 0 ? E.totals[i] : ''));
+    /* 🏷 이름표: 들어온 사람을 누르지 않아도 바로 보이게 — 세 글자까지만(넘으면 …), 밝은 이름표 = 지금 접속 중. 팀전은 팀 이름 뒤에 그 팀 이름표 */
+    var tag = function (m, c) { return h('span', { class: 'nt' + (m.on ? ' on' : ''), title: m.n, style: c ? '--c:' + c : null }, shortName(m.n)); };
+    if (mode === 'crew') seats.replaceChildren.apply(seats, E.names.map(function (nm, i) {
+      var mem = list.filter(function (m) { return m.t === i; }), c = teamColor(i, n);
+      return h('span', { class: 'nt-team', style: '--c:' + c }, h('b', null, nm, H.st.round > 0 ? h('i', null, E.totals[i]) : null),
+        mem.length ? mem.map(function (m) { return tag(m, c); }) : h('span', { class: 'nt none' }, '–'));
     }));
-    seats.classList.toggle('live', mode === 'crew' || E.names.length > 20);   // 3D 무대에서도 보이게(팀원 이름은 캐릭터 이름표에 없으니까)
-    if (!E.names.length) seats.append(h('span', { class: 'hint' }, '아직 아무도 안 들어왔어.'));
-    var S2 = S3n(E.names.length); if (S2) { if (E.names.length) S2.lobby(E.names, E.on, E.totals, H.st.round > 0); else S2.idle(); }
+    else seats.replaceChildren.apply(seats, list.map(function (m) { return tag(m); }));
+    if (!list.length && mode === 'solo') seats.append(h('span', { class: 'hint' }, '아직 아무도 안 들어왔어.'));
+    /* 3D 무대(20칸까지)에서는 이름표가 캐릭터에 붙는다: 팀전 = 팀 번호판 아래 팀원 이름표, 개인전 = 캐릭터 이름표 → 카드 안 2D 이름표는 숨김.
+       3D 가 없거나 21명이 넘으면(캐릭터 없음) 카드 안 이름표를 보이고, 아래 띠를 비우지 않게 한다(s3d-big) */
+    var use3 = !!S3() && E.names.length <= 20;
+    seats.classList.add('tags'); seats.classList.toggle('live', !use3);
+    document.body.classList.toggle('s3d-big', !!S3() && !use3);
+    var S2 = S3n(E.names.length);
+    if (S2) {
+      if (!E.names.length) S2.idle();
+      else if (mode === 'crew') S2.lobby(E.names, E.on, E.totals, H.st.round > 0, E.names.map(function (nm, i) {
+        return list.filter(function (m) { return m.t === i; }).map(function (m) { return { n: shortName(m.n), on: m.on }; });
+      }));
+      else S2.lobby(E.names.map(shortName), E.on, E.totals, H.st.round > 0);
+    }
   } };
 }
 
