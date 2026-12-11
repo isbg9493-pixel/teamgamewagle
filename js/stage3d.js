@@ -177,7 +177,11 @@ function setFace(c, f) {
   if (c.face === f) return; c.face = f;
   c.eyes.visible = f === 'normal'; c.happy.visible = f === 'happy'; c.sleep.visible = f === 'sleep'; c.open.visible = f === 'happy'; c.smile.visible = f !== 'happy';
 }
-function setTag(c, html, cls) { const k = html + '|' + (cls || ''); if (c.tagHtml !== k) { c.tagHtml = k; c.tag.innerHTML = html; c.tag.className = 's3-tag ' + (cls || ''); } }
+/** 이름표 글·모양. cls 에 'ft' 가 있으면 머리 위가 아니라 발밑 번호판으로 붙는다. 바뀌면 크기를 다시 잰다(겹침 풀기용) */
+function setTag(c, html, cls) {
+  const k = html + '|' + (cls || ''); if (c.tagHtml === k) return;
+  c.tagHtml = k; c.tag.innerHTML = html; c.tag.className = 's3-tag ' + (cls || ''); c.foot = /\bft\b/.test(cls || ''); c.tagW = 0;
+}
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
 /** 팀이 바뀌었으면(수·이름) 캐릭터를 새로 만든다 */
@@ -201,7 +205,7 @@ function rowSpot(k, n, z0, spread) {
 
 /* ---------- 화면별 ---------- */
 Stage3D.idle = function () {
-  S.mode = 'idle'; hideSteps();
+  S.mode = 'idle'; hideSteps(); document.body.classList.remove('s3d-many');
   S.chars.forEach((c) => { c.tagOn = false; c.tz = -12; c.tdim = 0.6; c.anim = 'idle'; c.step = -1; c.ty = 0; });
   setCam([0, 3.4, 17], [0, 3.2, 0]);
 };
@@ -210,25 +214,30 @@ Stage3D.lobby = function (names, seats, totals, showPts) {
   ensure(names); const n = S.n, enter = S.mode !== 'lobby'; S.mode = 'lobby'; hideSteps();
   const many = n > 11;
   S.chars.forEach((c, i) => {
-    const p = rowSpot(i, n, 4.2, 13.2), on = !!seats[i];
+    const p = rowSpot(i, n, 4.2, many ? 17.2 : 15), on = !!seats[i];   // 두 줄이면 화면 폭을 넓게 써서 이름표끼리 덜 부딪히게
     c.tx = p[0]; c.tz = p[1]; c.ty = 0; c.step = -1; c.tyaw = 0; c.tsc = 1; c.crown.visible = false;
     if (on && c.anim === 'sleep' && !enter) c.hop = 1;   // 방금 들어온 팀은 폴짝
     c.anim = on ? 'wave' : 'sleep'; c.tdim = on ? 0 : 0.72; setFace(c, on ? 'normal' : 'sleep'); c.tagOn = true;
-    setTag(c, '<b>' + esc(names[i]) + '</b>' + (showPts ? '<i>' + (totals[i] || 0) + '</i>' : ''), (on ? '' : 'off') + (many ? ' sm' : ''));
+    const plate = !many || i < Math.ceil(n / 2);   // 대기실 이름표 = 발밑 번호판(얼굴을 안 가림). 두 줄이면 뒷줄만 머리 위 → 두 줄 이름표가 서로 안 겹친다
+    setTag(c, '<b>' + esc(names[i]) + '</b>' + (showPts ? '<i>' + (totals[i] || 0) + '</i>' : ''), (on ? '' : 'off') + (many ? ' sm' : '') + (plate ? ' ft' : ''));
   });
-  { const f = Math.max(1, 1.78 / camera.aspect) * (many ? 1.12 : 1); setCam([0, 3.9 * f, 4.2 + 12.8 * f], [0, 3.9 * f, 4.2]); }   // 수평으로 봐서 캐릭터 전신이 화면 아래 띠에 (위는 QR·게임 고르기 카드 자리)
+  document.body.classList.toggle('s3d-many', many);   // css: 두 줄이면 아래 띠를 조금 더 비운다
+  const a = Math.max(1, 1.78 / camera.aspect);
+  // 눈높이를 낮추고 화면을 아래로 내려, 발밑에 번호판 두 단이 들어갈 자리(화면 아래 약 10%)를 남긴다
+  if (many) setCam([0, 2.2, 4.2 + 12.8 * 1.3 * a], [0, 2.2, 4.2], [0, 0.212]);
+  else setCam([0, 3.0, 4.2 + 12.8 * 1.15 * a], [0, 3.0, 4.2], [0, 0.085]);   // 수평으로 봐서 캐릭터 전신이 화면 아래 띠에 (위는 QR·게임 고르기 카드 자리)
 };
 /** 출발선에서 몸 풀기 (3·2·1 카운트다운 동안) */
 Stage3D.ready = function (names) {
-  ensure(names); S.mode = 'ready'; hideSteps();
-  { const f = Math.max(1, (S.n * S.laneW + 1) / 12.4) * Math.max(1, 1.78 / camera.aspect); setCam([0, 3.4 * f, START_Z + 11 * f], [0, 3.4 * f, START_Z]); }   // 출발선 앞에서 낮게 — 캐릭터가 카운트다운 숫자 아래에 보이게
+  ensure(names); S.mode = 'ready'; hideSteps(); document.body.classList.remove('s3d-many');
+  { const f = Math.max(1, (S.n * S.laneW + 1) / 12.4) * Math.max(1, 1.78 / camera.aspect); setCam([0, 3.4 * f, START_Z + 11 * f], [0, 3.4 * f, START_Z], [0, -0.075]); }   // 출발선 앞에서 낮게 — 캐릭터가 카운트다운 숫자 아래에 보이게
   S.chars.forEach((c, i) => { lane(c, i); c.tz = START_Z; c.anim = 'ready'; c.tdim = 0; c.tyaw = 0; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(names[i]) + '</b>'); });
 };
 function lane(c, i) { c.tx = (i - (S.n - 1) / 2) * S.laneW; c.ty = 0; c.step = -1; c.tsc = Math.min(1.25, S.laneW / 1.25); }
 function raceCam() { const f = Math.max(1, (S.n * S.laneW) / 15.5) * Math.max(1, 1.78 / camera.aspect); setCam([0, 9.4 * f, 12.6 * f + 1.5], [0, 0.3, -1.3], [0, -0.03]); }
 /** 달리기: 값이 클수록 결승선(카메라 쪽)에 가깝다. live = 게임 중(계속 달림), 아니면 전체 순위(도착하면 멈춤) */
 Stage3D.race = function (names, values, live) {
-  ensure(names); S.mode = live ? 'race' : 'rank'; hideSteps(); raceCam();
+  ensure(names); S.mode = live ? 'race' : 'rank'; hideSteps(); raceCam(); document.body.classList.remove('s3d-many');
   const v = values.map((x) => x || 0), max = Math.max(1, ...v), order = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   const pos = {}; order.forEach((p, k) => (pos[p[1]] = k));
   S.chars.forEach((c, i) => {
@@ -244,7 +253,7 @@ Stage3D.race = function (names, values, live) {
 };
 /** 시상대: top = [{t, r, s, p}] (1~3등), rest = 나머지. 3등 → 2등 → 1등 차례로 단이 솟는다 */
 Stage3D.podium = function (names, top, rest) {
-  ensure(names); S.mode = 'podium'; const n = S.n;
+  ensure(names); S.mode = 'podium'; const n = S.n; document.body.classList.remove('s3d-many');
   S.steps.forEach((s) => { s.th = 0; s.delay = 0; s.m.position.z = 0; });
   const used = {};
   top.forEach((x, k) => {
@@ -259,12 +268,12 @@ Stage3D.podium = function (names, top, rest) {
     c.tx = side * (4.4 + (j % 3) * 1.45); c.tz = -0.6 - Math.floor(j / 3) * 1.35 - (j % 3) * 0.25; c.ty = 0;   /* 옆에 3명씩 줄지어 */ c.step = -1; c.tyaw = -side * 0.4; c.tsc = 0.9; c.tdim = 0.15; c.anim = x.s == null ? 'idle' : 'clap'; c.crown.visible = false; setFace(c, 'normal'); c.tagOn = true;
     setTag(c, '<b>' + esc(names[x.t]) + '</b>' + (x.r ? '<i>' + x.r + '등</i>' : ''), 'sm');
   });
-  const wide = (rest.length > 2 ? 1.08 : 1) * Math.max(1, 1.78 / camera.aspect);
-  setCam([0, 3.2, 13.4 * wide], [0, 1.9, 0], [0, rest.length > 6 ? -0.13 : -0.07]);   // 무대를 위로 올려 아래 줄·단추에 단이 가리지 않게
+  const wide = (rest.length > 6 ? 1.38 : rest.length > 2 ? 1.08 : 1) * Math.max(1, 1.78 / camera.aspect);   // 팀이 많으면 아래 목록이 커지니 무대를 작게·위로
+  setCam([0, 3.2, 13.4 * wide], [0, 1.9, 0], [0, rest.length > 6 ? -0.15 : -0.07]);   // 무대를 위로 올려 아래 줄·단추에 단이 가리지 않게
 };
 /** 최종 발표: 처음엔 모두 어둡게 뒤에 서 있고, finalReveal 로 한 팀씩 불이 켜진다 */
 Stage3D.final = function (names, order) {
-  ensure(names); S.mode = 'final'; S.final = { order, shown: {}, rest: 0 }; hideSteps(); S.steps.forEach((s) => { s.h = 0; s.m.position.z = 1.6; });   // 시상대는 뒷줄 앞에
+  ensure(names); S.mode = 'final'; document.body.classList.remove('s3d-many'); S.final = { order, shown: {}, rest: 0 }; hideSteps(); S.steps.forEach((s) => { s.h = 0; s.m.position.z = 1.6; });   // 시상대는 뒷줄 앞에
   const n = S.n;
   S.chars.forEach((c, i) => {
     const p = rowSpot(i, n, -2.2, 10.5);
@@ -283,11 +292,12 @@ Stage3D.finalReveal = function (ks, done) {
       setTag(c, '<b>' + (o.r === 1 ? '🥇 ' : o.r === 2 ? '🥈 ' : '🥉 ') + esc(S.names[o.t]) + '</b><i>' + o.v + '점</i>', o.r === 1 ? 'lead big' : 'big');
     } else {
       c.anim = 'clap';
-      if (S.n <= 9) {   // 4등부터는 시상대 양옆으로 비켜 서서 손뼉 (팀이 많으면 뒷줄 제자리에서 — 왼쪽 순위 목록에 가리지 않게)
+      if (S.n > 9) setTag(c, '<b>' + o.r + '등</b>', 'sm');   // 팀이 많으면 등수만(이름·점수는 왼쪽 목록에) — 이름표가 탑처럼 쌓이지 않게
+      else {   // 4등부터는 시상대 양옆으로 비켜 서서 손뼉 (팀이 많으면 뒷줄 제자리에서 — 왼쪽 순위 목록에 가리지 않게)
         const j = F.rest++, side = j % 2 ? -1 : 1, q = Math.floor(j / 2);
         c.tx = side * (3.9 + (q % 3) * 1.25); c.tz = 1.3 - Math.floor(q / 3) * 1.4; c.tyaw = -side * 0.35; c.tsc = 0.9;
+        setTag(c, '<b>' + esc(S.names[o.t]) + '</b><i>' + o.r + '등 · ' + o.v + '점</i>', 'sm');
       }
-      setTag(c, '<b>' + esc(S.names[o.t]) + '</b><i>' + o.r + '등 · ' + o.v + '점</i>', 'sm');
     }
   });
   if (done) F.order.forEach((o) => { if (o.r === 1) { S.chars[o.t].crown.visible = true; } });
@@ -317,7 +327,7 @@ const V = { a: null, b: null };
 function frame() {
   requestAnimationFrame(frame);
   if (document.hidden) return;
-  const dt = Math.min(0.05, clock.getDelta()), t = (S.t += dt), k = 1 - Math.pow(0.001, dt);   // k: 부드럽게 따라가는 비율
+  const dt = Math.min(0.1, clock.getDelta()), t = (S.t += dt), k = 1 - Math.pow(0.001, dt);   // k: 부드럽게 따라가는 비율
   // 시상대 단
   S.steps.forEach((st) => { if (t >= (st.delay || 0)) st.h = lerp(st.h, st.th, 1 - Math.pow(0.0006, dt)); if (st.th === 0) st.h = lerp(st.h, 0, k); st.m.visible = st.h > 0.02; st.m.scale.y = Math.max(0.001, st.h); });
   const night = new THREE.Color(0x0e1a55);
@@ -339,12 +349,42 @@ function frame() {
   camera.position.set(C.p[0] + sway, C.p[1], C.p[2]); camera.lookAt(C.l[0], C.l[1], C.l[2]);
   const W = innerWidth, Hh = innerHeight; camera.setViewOffset(W, Hh, -S.shift[0] * W, -S.shift[1] * Hh, W, Hh);   // shift: [오른쪽으로, 아래로] 화면 비율 (음수 = 왼쪽·위)
   renderer.render(scene, camera);
-  // 이름표: 머리 위 화면 자리로
+  placeTags(W, Hh);
+}
+/**
+ * 이름표 놓기: 머리 위(기본) 또는 발밑 번호판(foot). 서 있는 화면(대기실·준비·시상대·최종)에서는 겹치는 이름표를
+ * 한 단씩 엇갈려 올리고(발밑은 내리고) 가는 선으로 캐릭터와 이어 준다. 달리는 중에는 엇갈리지 않는다(계속 움직여서 깜빡이니까).
+ *  - 겹침 판단은 화면에 놓인 네모끼리. 시상대의 큰 이름표 → 왼쪽부터 차례로, 가장 낮은 빈 단에 놓는다.
+ */
+function placeTags(W, Hh) {
+  const still = S.mode === 'lobby' || S.mode === 'ready' || S.mode === 'podium' || S.mode === 'final';
+  const vis = [];
   S.chars.forEach((c) => {
     if (!c.tagOn) { if (c.tag.style.display !== 'none') c.tag.style.display = 'none'; return; }
-    V.a.set(c.x, c.y + (1.78 + c.rig.position.y * 0.5 + (c.crown.visible ? 0.22 : 0)) * c.sc, c.z).project(camera);
+    if (c.foot) V.a.set(c.x, c.y - 0.03, c.z + 0.42 * c.sc).project(camera);
+    else V.a.set(c.x, c.y + (1.78 + c.rig.position.y * 0.5 + (c.crown.visible ? 0.22 : 0)) * c.sc, c.z).project(camera);
     if (V.a.z > 1) { c.tag.style.display = 'none'; return; }
-    c.tag.style.display = ''; c.tag.style.transform = 'translate(-50%,-100%) translate(' + ((V.a.x * 0.5 + 0.5) * W).toFixed(1) + 'px,' + ((-V.a.y * 0.5 + 0.5) * Hh).toFixed(1) + 'px)';
+    if (c.tag.style.display === 'none') c.tag.style.display = '';
+    if (!c.tagW) { c.tag.style.setProperty('--lift', '0px'); c.tagW = c.tag.offsetWidth || 1; c.tagH = c.tag.offsetHeight || 1; c.lift = -1; }   // 글이 바뀐 뒤 한 번만 잰다
+    c.sx = (V.a.x * 0.5 + 0.5) * W; c.sy = (-V.a.y * 0.5 + 0.5) * Hh + (c.foot ? 5 : 0);
+    vis.push(c);
+  });
+  if (still) {
+    const big = (c) => (/\bbig\b/.test(c.tag.className) ? 0 : 1);
+    vis.sort((p, q) => big(p) - big(q) || p.sx - q.sx);   // 시상대의 큰 이름표가 먼저 제자리(0단)를 잡고, 나머지가 피한다
+    const placed = [];
+    vis.forEach((c) => {
+      const step = c.tagH + 5, l = c.sx - c.tagW / 2 - 3, r = c.sx + c.tagW / 2 + 3;
+      const rect = (L) => { const y0 = c.foot ? c.sy + L * step : c.sy - L * step - c.tagH; return [l, y0, r, y0 + c.tagH]; };
+      const free = (L) => { const R = rect(L); return !placed.some((p) => R[0] < p[2] && R[2] > p[0] && R[1] < p[3] && R[3] > p[1]); };
+      let L = [0, 1, 2, 3].find(free); if (L === undefined) L = 0;   // 가장 낮은 빈 단 (왼쪽부터 차례로 놓으니 서 있는 동안은 결과가 늘 같다)
+      c.lv = L; placed.push(rect(L));
+    });
+  }
+  vis.forEach((c) => {
+    const lift = still ? (c.lv || 0) * (c.tagH + 5) : 0;
+    if (lift !== c.lift) { c.lift = lift; c.tag.style.setProperty('--lift', lift + 'px'); }
+    c.tag.style.transform = 'translate(-50%,' + (c.foot ? '0' : '-100%') + ') translate(' + c.sx.toFixed(1) + 'px,' + c.sy.toFixed(1) + 'px)';
     c.tag.style.zIndex = String(1000 + Math.round(c.z * 10));
   });
 }

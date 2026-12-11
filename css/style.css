@@ -518,7 +518,7 @@ body.s3d .h-main { overflow: hidden; }
 .s3-tag.sm b { font-size: clamp(12px, 1vw, 18px); }
 .s3-tag.sm i { font-size: clamp(13px, 1.2vw, 22px); color: var(--mute); }
 /* 대기실: 아래 띠를 비워 캐릭터 줄이 보이게, 자리 칩은 캐릭터가 대신한다 */
-body.s3d .lobby { margin-bottom: 25vh; }
+body.s3d .lobby { margin-bottom: 28vh; }
 body.s3d .lobby .seats { display: none; }
 body.s3d .lobby .qr { width: min(100%, 26vh); }
 /* 달리기·시상대: 가운데는 비워 둔다(3D 가 보이는 창) */
@@ -541,3 +541,12 @@ body.s3d .foot { background: rgba(11,20,64,.6); border-radius: 16px; padding: 8p
 .stage.f3d .res-list.two { width: min(38vw, 640px); grid-auto-flow: column; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 5px 10px; }
 .stage.f3d .res-list.two .res-row { padding: 2px 10px; gap: 8px; grid-template-columns: 2.6em 1fr auto; }
 .stage.f3d .res-list.two .res-row .sc { display: none; }
+/* 이름표 엇갈림: 겹치면 한 단씩 올리고(--lift) 가는 선으로 캐릭터와 잇는다. 발밑 번호판(.ft)은 아래로 내린다 */
+.s3-tag { --lift: 0px; }
+.s3-tag::after { content: ""; width: 2px; height: var(--lift); background: var(--c); opacity: .85; border-radius: 2px; }
+.s3-tag.ft::after { display: none; }
+.s3-tag.ft::before { content: ""; width: 2px; height: var(--lift); background: var(--c); opacity: .85; order: -9; border-radius: 2px; }
+.s3-tag.ft b { border-radius: 8px; box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 -3px 0 rgba(0,0,0,.14); }   /* 바닥에 놓인 번호판 느낌 */
+.s3-tag.ft i { order: 1; }
+.s3-tag.off::after, .s3-tag.off::before { background: #5561a8; }
+body.s3d.s3d-many .lobby { margin-bottom: 31vh; }
