@@ -15,6 +15,11 @@ var H = { room: '', key: '', st: null, seats: [], scores: [], view: '', ui: null
 var JOIN_URL = '';
 
 function stPath() { return roomPath(H.room, 'st'); }
+/* 🧊 3D 무대(js/stage3d.js): 켜져 있으면 그 도구를, 아니면 null → 아래 화면들이 예전 2D 그림을 그린다 */
+function S3() { return window.Stage3D && window.Stage3D.on ? window.Stage3D : null; }
+/* 3D 는 늦게 준비된다(three.js 를 받아야 해서) → 준비되면 지금 화면을 3D 판으로 한 번 다시 그린다 */
+/*   팀 만들기 화면(H.st 없음)은 다시 그리지 않는다 — 쓰던 팀 이름이 지워지니까 */
+window.addEventListener('stage3d', function () { if (H.offs.length && H.st && H.view && H.view !== 'gate') { if (H.ui && H.ui.cleanup) H.ui.cleanup(); H.view = ''; hApply(); } });
 
 function hInit() {
   var saved = store('tg_host');
@@ -53,7 +58,7 @@ function hCheckOwner() {
 
 /* 입장 화면: 새 방 만들기 / 다른 기기에서 이어하기 (원본의 PIN 화면 자리) */
 function hGate(msg, room) {
-  H.view = 'gate';
+  H.view = 'gate'; if (S3()) S3().idle();
   var err = h('p', { class: 'warn' }, msg || '');
   var roomIn = h('input', { id: 'room', class: 'code-input', type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'off', placeholder: '방 번호', value: room || '' });
   var keyIn = h('input', { id: 'key', class: 'code-input', type: 'password', inputmode: 'numeric', maxlength: '6', autocomplete: 'off', placeholder: '6자리' });
@@ -257,6 +262,7 @@ function hApply() {
     H.view = key;
     H.ui = !st ? hSetup() : st.phase === 'lobby' ? hLobby() : st.phase === 'play' ? hPlay() : st.phase === 'result' ? hResult() : hFinal();
   }
+  if (!st && S3()) S3().idle();   // 팀 만들기 화면: 빈 운동장
   if (H.ui && H.ui.update) H.ui.update();
 }
 
@@ -355,6 +361,11 @@ function hTools() {
     mklBtn(),
     hInfoBtn(),
     h('button', { class: 'btn ghost', type: 'button', onclick: hAdjust }, '점수 수정'),
+    /* 🧊 3D 무대 켜기/끄기 (이 기기에 기억 — 버벅이는 기기는 꺼서 예전 2D 화면으로) */
+    h('button', { class: 'btn ghost', type: 'button', title: '3D 무대를 켜거나 꺼(이 기기에 기억)', onclick: function () {
+      try { if (localStorage.getItem('tg_3d') === '0') localStorage.removeItem('tg_3d'); else localStorage.setItem('tg_3d', '0'); } catch (e) {}
+      location.replace(location.pathname + location.search.replace(/[?&]3d=[01]/, ''));
+    } }, S3() ? '🧊 3D 끄기' : '🧊 3D 켜기'),
     st.round > 0 && st.phase !== 'final' ? h('button', { class: 'btn ghost', type: 'button', onclick: function () {
       modal('최종 결과를 발표할까?', '꼴찌 팀부터 차례로 공개하는 발표 화면으로 넘어가. 발표 뒤에도 게임을 이어서 할 수 있어.', [
         { label: '취소' }, { label: '발표 시작', kind: 'primary', fn: function () { hAct('final'); } }]);
@@ -429,13 +440,15 @@ function hLobby() {
       s.pts.textContent = H.st.round > 0 ? H.st.totals[i] : '';
     });
     cntEl.textContent = on + '/' + n;
+    var S = S3(); if (S) S.lobby(H.st.names, H.seats, H.st.totals, H.st.round > 0);   // 🧊 앞줄에 선 팀 캐릭터(들어온 팀만 밝게 손 흔듦)
   } };
 }
 
 function makeBars(names, opt) {
   var n = names.length, rows = [], leader = -1, lastFlip = 0;
   var flipEl = h('div', { class: 'flip-banner', 'aria-live': 'polite' });
-  var box = h('div', { class: 'bars' }, names.map(function (nm, i) {
+  var use3d = !!S3();   // 🧊 3D 무대가 있으면 레인 대신 빈 창(뒤의 3D 달리기가 비쳐 보임) — 역전 알림·소리는 그대로
+  var box = h('div', { class: 'bars' + (use3d ? ' b3d' : '') }, use3d ? [] : names.map(function (nm, i) {
     var fill = h('div', { class: 'bar-fill' }), val = h('div', { class: 'bar-val' }, '0'), rk = h('span', { class: 'bar-rk' });
     /* 달리기 레인: 흙빛 트랙 위를 팀 조끼(첫 글자)가 달리고 오른쪽 끝이 결승선 — 막대 그래프 대신 운동회 달리기로 */
     fill.appendChild(h('span', { class: 'bar-run', 'aria-hidden': 'true' }, String(nm).trim().slice(0, 1)));
@@ -448,7 +461,8 @@ function makeBars(names, opt) {
   return { el: box, set: function (values) {
     var max = Math.max.apply(null, [1].concat(values.map(function (v) { return v || 0; })));
     var sorted = values.map(function (v, i) { return [v || 0, i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
-    sorted.forEach(function (pair, pos) {
+    if (use3d && S3()) S3().race(names, values, !!(opt && opt.live));
+    else sorted.forEach(function (pair, pos) {
         var r = rows[pair[1]];
         r.row.style.transform = 'translateY(' + (pos * 100) + '%)';
         r.fill.style.width = (pair[0] / max * 100) + '%';
@@ -479,6 +493,7 @@ function hPlay() {
   var status = h('span', { class: 'hint' }, '휴대폰 화면을 봐줘!');
   var mode = '', lastTxt = '', finishing = 0;
   body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, st.round + '번째 '), def.name), clock), ready);
+  if (S3()) S3().ready(st.names);   // 🧊 출발선에서 몸 풀기
   show(hShell([body, h('div', { class: 'foot' }, status,
     h('button', { class: 'btn ghost', type: 'button', onclick: function () {
       modal('이 게임을 취소할까?', '이번 판 점수는 반영하지 않고 게임 고르기로 돌아가.', [
@@ -532,7 +547,9 @@ function hResult() {
         h('span', { class: 'pt' }, '+' + x.p));
     };
     body.append(h('div', { class: 'stage-head' }, h('h2', null, h('span', null, def.name + ' '), '결과')));
-    if (slots.length) body.append(h('div', { class: 'podium' + (rest.length ? ' has-rest' : '') }, slots.map(function (x) {
+    var S = S3();
+    if (S) { S.podium(st.names, top, rest); body.append(h('div', { class: 'pod-hole' })); }   // 🧊 3D 시상대(단이 3등 → 2등 → 1등 차례로 솟음). 나머지 팀 줄은 아래 그대로
+    else if (slots.length) body.append(h('div', { class: 'podium' + (rest.length ? ' has-rest' : '') }, slots.map(function (x) {
       return h('div', { class: 'pod r' + x.r, style: '--c:' + teamColor(x.t, n) },
         h('div', { class: 'pod-who' }, h('span', { class: 'pod-medal', 'aria-hidden': 'true' }, x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : '🥉'), h('b', null, st.names[x.t]), h('span', { class: 'pod-sc' }, x.s + '점')),
         h('div', { class: 'pod-step' }, h('span', { class: 'pod-rank' }, String(x.r)), h('span', { class: 'pod-pt' }, '+' + x.p)));
@@ -563,8 +580,10 @@ function hFinal() {
   for (var k = Math.min(n, 5) - 1; k >= 0; k--) groups.push([k]);
   var champ = h('div', { class: 'champ' }, h('small', null, '과연 우승은?'), '최종 결과 발표');
   var btn = h('button', { class: 'btn primary big', type: 'button', 'data-primary': true, onclick: reveal }, '다음 순위 공개', h('kbd', null, 'Space'));
+  var S = S3(); if (S) S.final(st.names, order);   // 🧊 모두 어둡게 서 있다가 발표될 때마다 불이 켜지고, 1~3등은 시상대로
   function reveal() {
     var grp = groups.shift(); if (!grp) return;
+    if (S3()) S3().finalReveal(grp, !groups.length);
     grp.forEach(function (idx) {
       var el = rowEls[idx];
       el.classList.remove('veil'); el.classList.add('fresh');
@@ -579,8 +598,8 @@ function hFinal() {
       fanfare();
     }
   }
-  show(hShell([h('div', { class: 'stage' }, champ,
-    h('div', { class: 'res-list', style: '--rows:' + (n > 8 ? Math.ceil(n / 2) : n) }, rowEls)),
+  show(hShell([h('div', { class: 'stage' + (S ? ' f3d' : '') }, champ,
+    h('div', { class: 'res-list' + (S && n > 10 ? ' two' : ''), style: '--rows:' + (n > 8 ? Math.ceil(n / 2) : n) + ';--n:' + n }, rowEls)),
     h('div', { class: 'foot' }, h('span', { class: 'hint' }, '아래 순위부터 차례로 공개돼.'), btn)], hTools()));
   return {};
 }

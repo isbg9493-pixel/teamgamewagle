@@ -494,3 +494,50 @@ body {
 .hud-bar { height: 16px; background: #0a1238; box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); }
 .hud-bar i { background: linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px) 0 0 / 10% 100%, var(--sun); }
 .hud-bar.hot i { background: linear-gradient(90deg, rgba(255,255,255,.35) 0 2px, transparent 2px) 0 0 / 10% 100%, var(--flag); }
+
+/* ═════════ 🧊 3D 무대 (js/stage3d.js, 진행자 화면만) ═════════
+   화면 뒤에 3D 운동장(#stage3d)이 깔리고, 카드·글자는 그 위에 얹힌다. 3D 를 못 켜면 body.s3d 가 안 붙어 위의 2D 그림 그대로 */
+#stage3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+#s3d-tags { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+body.s3d { background: var(--ink); }
+body.s3d #app { position: relative; z-index: 2; }
+body.s3d .bunting { display: none; }   /* 만국기는 3D 운동장에 걸려 있다 */
+body.s3d .h-head { text-shadow: 0 2px 0 rgba(0,0,0,.45); }
+body.s3d .card { background: rgba(14, 24, 80, .88); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+body.s3d .h-main { overflow: hidden; }
+/* 이름표: 캐릭터 머리 위 (팀 색 알약 + 점수) */
+.s3-tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap; font-weight: 900; will-change: transform; }
+.s3-tag b { background: var(--c); color: var(--ink); border-radius: 999px; padding: .1em .7em; font-size: clamp(13px, 1.15vw, 22px); box-shadow: 0 3px 0 rgba(0,0,0,.4); max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.s3-tag i { font-style: normal; font-family: var(--display); font-size: clamp(17px, 1.9vw, 38px); line-height: 1; color: var(--chalk); text-shadow: 0 2px 0 var(--ink), 0 0 10px rgba(11,20,64,.9); order: -1; }
+.s3-tag em { font-style: normal; font-family: var(--display); color: var(--mint); font-size: clamp(15px, 1.5vw, 28px); text-shadow: 0 2px 0 var(--ink); order: -2; }
+.s3-tag.off b { background: #26306e; color: #8d98cf; box-shadow: none; }
+.s3-tag.lead b { box-shadow: 0 0 0 3px var(--sun), 0 3px 0 rgba(0,0,0,.4); }
+.s3-tag.lead i { color: var(--sun); }
+.s3-tag.big b { font-size: clamp(18px, 2vw, 38px); }
+.s3-tag.big i { font-size: clamp(22px, 2.6vw, 50px); }
+.s3-tag.sm b { font-size: clamp(12px, 1vw, 18px); }
+.s3-tag.sm i { font-size: clamp(13px, 1.2vw, 22px); color: var(--mute); }
+/* 대기실: 아래 띠를 비워 캐릭터 줄이 보이게, 자리 칩은 캐릭터가 대신한다 */
+body.s3d .lobby { margin-bottom: 25vh; }
+body.s3d .lobby .seats { display: none; }
+body.s3d .lobby .qr { width: min(100%, 26vh); }
+/* 달리기·시상대: 가운데는 비워 둔다(3D 가 보이는 창) */
+.bars.b3d { min-height: 0; }
+.pod-hole { flex: 1; min-height: 34vh; }
+body.s3d .res-list.rest { flex: none; }
+body.s3d .ready { justify-content: flex-start; padding-bottom: 26vh; }
+body.s3d .ready .ico { display: none; }
+body.s3d .ready .how, body.s3d .ready .count { text-shadow: 0 4px 0 rgba(0,0,0,.45), 0 0 24px rgba(11,20,64,.9); }
+body.s3d .ready .count { font-size: clamp(110px, 30vh, 340px); }
+body.s3d .stage-head h2, body.s3d .clock, body.s3d .champ { text-shadow: 0 4px 0 rgba(0,0,0,.4); }
+body.s3d .foot { background: rgba(11,20,64,.6); border-radius: 16px; padding: 8px 12px; }
+/* 최종 발표: 순위 목록은 왼쪽 한 줄로 좁게, 오른쪽이 3D 시상대 */
+.stage.f3d { align-items: flex-start; }
+.stage.f3d .champ { align-self: stretch; }
+.stage.f3d .res-list { width: min(34vw, 560px); grid-auto-flow: row; grid-template-rows: repeat(var(--n, 6), minmax(0, 1fr)); gap: 5px; }
+.stage.f3d .res-row { font-size: clamp(14px, 2.1vh, 26px); background: rgba(22, 34, 104, .9); }
+@media (max-width: 760px) { body.s3d .lobby { margin-bottom: 0; } #s3d-tags { display: none; } }
+.stage.f3d .res-list { width: min(28vw, 480px); }
+.stage.f3d .res-list.two { width: min(38vw, 640px); grid-auto-flow: column; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 5px 10px; }
+.stage.f3d .res-list.two .res-row { padding: 2px 10px; gap: 8px; grid-template-columns: 2.6em 1fr auto; }
+.stage.f3d .res-list.two .res-row .sc { display: none; }
