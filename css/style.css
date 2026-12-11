@@ -519,7 +519,7 @@ body.s3d .h-main { overflow: hidden; }
 .s3-tag.sm i { font-size: clamp(13px, 1.2vw, 22px); color: var(--mute); }
 /* 대기실: 아래 띠를 비워 캐릭터 줄이 보이게, 자리 칩은 캐릭터가 대신한다 */
 body.s3d .lobby { margin-bottom: 28vh; }
-body.s3d .lobby .seats { display: none; }
+body.s3d .lobby .seats:not(.live) { display: none; }
 body.s3d .lobby .qr { width: min(100%, 26vh); }
 /* 달리기·시상대: 가운데는 비워 둔다(3D 가 보이는 창) */
 .bars.b3d { min-height: 0; }
@@ -550,3 +550,38 @@ body.s3d .foot { background: rgba(11,20,64,.6); border-radius: 16px; padding: 8p
 .s3-tag.ft i { order: 1; }
 .s3-tag.off::after, .s3-tag.off::before { background: #5561a8; }
 body.s3d.s3d-many .lobby { margin-bottom: 31vh; }
+
+/* ═════ 방식 3가지 (2026-12-11): 팀마다 기기 한 대 · 팀원 모두 접속(평균) · 개인전 ═════ */
+.mode-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mode-seg button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border-radius: 14px; border: 2px solid var(--line); background: var(--ink); color: var(--mute); font-weight: 900; font-size: clamp(13px, 1.2vw, 17px); line-height: 1.25; word-break: keep-all; }
+.mode-seg button span { font-size: 28px; line-height: 1; }
+.mode-seg button.on { border-color: var(--sun); background: #0a1238; color: var(--chalk); box-shadow: inset 0 0 0 2px var(--sun); }
+.mode-tag { display: inline-block; margin-left: 10px; padding: 3px 10px; border-radius: 999px; background: #0a1238; color: var(--mute); font-family: var(--body); font-size: clamp(12px, 1vw, 15px); font-weight: 800; vertical-align: middle; }
+.who-btn { margin-left: 8px; padding: 4px 10px; font-size: 14px; }
+/* 대기실 칩: 팀원 모두 접속 = 팀 이름 + 들어온 팀원 이름, 개인전 = 이름 */
+.seats.live { max-height: 22vh; }
+.seat i { font-style: normal; font-weight: 700; font-size: .85em; color: var(--mute); }
+.seat.on i { color: #c9d4ff; }
+.seat[style*="--c"] { border-left: 6px solid var(--c); border-radius: 8px 999px 999px 8px; }
+/* 👥 들어온 사람 창 */
+.who-box { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow: auto; text-align: left; }
+.who-team { border-left: 8px solid var(--c); padding-left: 10px; }
+.who-team > b { display: flex; align-items: baseline; gap: 8px; font-size: 18px; }
+.who-team > b small { color: var(--mute); font-weight: 700; }
+.who-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.who { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--ink); color: var(--mute); font-weight: 800; }
+.who.on { color: var(--chalk); box-shadow: inset 0 0 0 2px var(--mint); }
+.who i { font-style: normal; color: var(--mint); font-size: .8em; }
+.who button { border: 0; background: transparent; color: var(--mute); width: 30px; height: 30px; border-radius: 50%; font-weight: 900; }
+.who button:hover { background: var(--tomato, #ff5a45); color: #fff; }
+.res-more { text-align: center; margin: 4px 0 0; }
+/* 참가자: 이름 쓰기 · 명단에서 이름 고르기 */
+.name-input { letter-spacing: 0 !important; font-size: 28px !important; }
+.name-team { width: 100%; border-left: 8px solid var(--c); padding-left: 10px; text-align: left; }
+.name-team > b { display: block; margin-bottom: 6px; font-size: 17px; color: var(--chalk); }
+.name-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.name-btn { border: 0; background: var(--chalk); color: var(--ink); border-radius: 14px; padding: 14px 6px; font-weight: 900; font-size: 18px; box-shadow: 0 4px 0 rgba(0,0,0,.35); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.name-btn.on { opacity: .55; }
+.name-btn small { font-size: 11px; font-weight: 700; color: #0a8f5c; }
+.rule-note a { color: var(--sun); font-weight: 800; }
+[hidden] { display: none !important; }

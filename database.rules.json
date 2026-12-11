@@ -21,6 +21,28 @@
           }
         },
 
+        "mem": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $room + '/st').exists()",
+            ".validate": "newData.hasChildren(['n', 'at'])",
+            "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+            "at": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 20" },
+            "hs": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "ps": {
+          "$rk": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $room + '/mem/' + $uid + '/n').exists() && root.child('rooms/' + $room + '/st/phase').val() === 'play' && root.child('rooms/' + $room + '/st/rk').val() === $rk && data.child('f').val() !== true",
+              ".validate": "newData.hasChildren(['s', 'f']) && newData.child('s').isNumber() && newData.child('s').val() >= 0 && newData.child('s').val() <= 99999 && newData.child('f').isBoolean()"
+            }
+          }
+        },
+
         "scores": {
           "$rk": {
             "$team": {

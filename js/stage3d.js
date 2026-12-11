@@ -192,6 +192,7 @@ function ensure(names) {
     S.chars = []; S.n = n; buildTrack(n);
     for (let i = 0; i < n; i++) { const c = makeChar(i, n); c.x = c.tx = (i - (n - 1) / 2) * 1.2; c.z = c.tz = -12; S.chars.push(c); }
   }
+  S.chars.forEach((c) => { c.root.visible = true; });
   S.names = names.slice();
 }
 const hideSteps = () => S.steps.forEach((s) => { s.th = 0; });
@@ -204,8 +205,9 @@ function rowSpot(k, n, z0, spread) {
 }
 
 /* ---------- 화면별 ---------- */
-Stage3D.idle = function () {
+Stage3D.idle = function (hide) {   // hide=true: 캐릭터를 아예 숨김(개인전 21명~ 은 3D 캐릭터 없이 순위표로 그리므로 앞 화면의 캐릭터가 남지 않게)
   S.mode = 'idle'; hideSteps(); document.body.classList.remove('s3d-many');
+  S.chars.forEach((c) => { c.root.visible = !hide; });
   S.chars.forEach((c) => { c.tagOn = false; c.tz = -12; c.tdim = 0.6; c.anim = 'idle'; c.step = -1; c.ty = 0; });
   setCam([0, 3.4, 17], [0, 3.2, 0]);
 };

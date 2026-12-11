@@ -116,6 +116,17 @@ function mklLoadRandom(n) {
     });
   });
 }
+/** 개인전: 우리 반 명단 통째로 (팀 없음) — 학생이 이름을 쓰지 않고 명단에서 고르게 하고, 끝나면 MKL */
+function mklLoadRoster() {
+  return mklConnect().then(function (ok) {
+    if (!ok) return null;
+    return MKL.hub.roster().then(function (list) {
+      var mem = {};
+      list.forEach(function (x) { mem[x.sid] = cleanName(x.name); });
+      return { month: '', teams: list.length ? [{ name: '우리 반', mem: mem }] : [], left: [], all: list.length };
+    });
+  });
+}
 function thisMonth() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 
 /* ───────── 게임 끝: 보상 계산·보내기 ───────── */
@@ -127,9 +138,27 @@ function mklRankBonus(rank, nTeams) {
 }
 function mklPlan() {
   var st = H.st, cls = H.cls, rows = [];
-  if (!st || !cls) return rows;
+  if (!st) return rows;
   var order = rankOf(st.totals), rk = {};
   order.forEach(function (o) { rk[o.t] = o.r; });
+  var mode = modeOf(st);
+  if (mode !== 'team') {
+    /* 각자 접속: 명단에서 이름을 고르고 '들어온' 학생만 (결석한 학생은 처음부터 빠진다). 같은 이름을 두 기기가 골랐으면 먼저 들어온 쪽 하나만 */
+    var seen = {};
+    memList(H.mem).forEach(function (m) {
+      if (!m.hs || seen[m.hs]) return;
+      var t = mode === 'crew' ? m.t : (st.pu || []).indexOf(m.uid);
+      if (mode === 'solo' && t < 0) return;   // 들어오기만 하고 한 판도 안 한 사람
+      if (!(t >= 0 && t < st.names.length)) return;
+      seen[m.hs] = 1;
+      var r = rk[t] || 99, b = st.round > 0 && st.totals[t] > 0 ? mklRankBonus(r, st.names.length) : 0;
+      var why = ['참가 ' + MKL_RULE.join];
+      if (b) why.push(r + '등' + (mode === 'crew' ? ' 팀' : '') + ' +' + b);
+      rows.push({ sid: m.hs, n: m.n, t: t, team: mode === 'crew' ? st.names[t] : r + '등', amt: MKL_RULE.join + b, why: why.join(' · ') });
+    });
+    return rows.sort(function (a, b) { return b.amt - a.amt || a.t - b.t || a.n.localeCompare(b.n); });
+  }
+  if (!cls) return rows;
   cls.forEach(function (mem, t) {
     var r = rk[t] || 99, b = st.round > 0 && st.totals[t] > 0 ? mklRankBonus(r, st.names.length) : 0;
     Object.keys(mem || {}).forEach(function (sid) {
@@ -142,14 +171,15 @@ function mklPlan() {
 }
 
 function mklBtn() {
-  if (!H.cls || !H.st || H.st.round < 1) return null;
+  if (!H.st || H.st.round < 1) return null;
+  if (modeOf(H.st) === 'team' ? !H.cls : !memList(H.mem).some(function (m) { return m.hs; })) return null;   // 체크보드 명단과 이어진 사람이 있어야
   var sent = H.mklSent && H.mklSent[H.st.sid];
   return h('button', { class: 'btn ' + (sent ? 'ghost' : 'gold'), type: 'button', onclick: mklOpen }, sent ? '💰 MKL 보냄' : '💰 MKL 주기');
 }
 
 function mklOpen() {
   var plan = MKL.plan = mklPlan();
-  if (!plan.length) return toast('체크보드 명단으로 만든 팀이 아니에요.');
+  if (!plan.length) return toast(modeOf(H.st) === 'team' ? '체크보드 명단으로 만든 팀이 아니에요.' : '체크보드 명단에서 이름을 고르고 들어온 학생이 없어요.');
   var sent = H.mklSent && H.mklSent[H.st.sid];
   var n = H.st.names.length;
   var inputs = [], cells = [];
@@ -163,8 +193,8 @@ function mklOpen() {
       inp, res);
   }));
   var note = h('p', { class: 'hint' },
-    '참가 ' + MKL_RULE.join + ' · 1등 팀 +' + MKL_RULE.first + ' · 2등 +' + MKL_RULE.second + ' · 3등 +' + MKL_RULE.third +
-    ' (꼴찌·0점 팀은 순위 보너스 없음). 숫자를 고칠 수 있어요. 오늘 상한을 넘는 만큼은 체크보드가 덜 줘요.' +
+    '참가 ' + MKL_RULE.join + ' · 1등' + (modeOf(H.st) === 'solo' ? '' : ' 팀') + ' +' + MKL_RULE.first + ' · 2등 +' + MKL_RULE.second + ' · 3등 +' + MKL_RULE.third +
+    ' (꼴찌·0점은 순위 보너스 없음)' + (modeOf(H.st) === 'team' ? '.' : ' · 명단에서 이름을 고르고 들어온 학생만 나와요.') + ' 숫자를 고칠 수 있어요. 오늘 상한을 넘는 만큼은 체크보드가 덜 줘요.' +
     (sent ? ' ⚠️ 이 게임방은 이미 보냈어요 — 다시 보내도 이미 받은 친구는 "이미 받음"으로 건너뛰어요.' : ''));
   var sendBtn;
   var back = modal('💰 MKL 주기 · ' + H.st.round + '게임', h('div', { class: 'mkl-box' }, note, tbl), [
@@ -180,7 +210,7 @@ function mklSend(inputs, cells, btn) {
   mklConnect().then(function (ok) {
     if (!ok) { btn.disabled = false; btn.textContent = '체크보드로 보내기'; return; }
     btn.textContent = '보내는 중…';
-    var ref = 'teamgame:' + H.room + ':' + H.st.sid, why = ('🎉 팀게임 ' + H.st.round + '게임 · ' + (H.st.names.length) + '팀').slice(0, 40);
+    var ref = 'teamgame:' + H.room + ':' + H.st.sid, why = ('🎉 팀게임 ' + H.st.round + '게임 · ' + (H.st.names.length) + (modeOf(H.st) === 'solo' ? '명 개인전' : '팀')).slice(0, 40);
     var i = 0, okN = 0, sum = 0;
     function next() {
       if (i >= MKL.plan.length) {

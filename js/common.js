@@ -7,9 +7,18 @@
  */
 'use strict';
 var TITLE = '와글와글 팀게임';
-var APP_VER = '12.08-mkl';
+var APP_VER = '12.11-modes';
 var START_LEAD = 8000;          // 시작 버튼 → 실제 시작까지 여유 (설명을 읽는 시간). 원본과 같다
 var MAX_TEAMS = 20;
+var MAX_SOLO = 40;              // 개인전 참가자 수 (큰 화면은 20명까지 3D, 그보다 많으면 순위표)
+/* 방식(st.mode): team = 팀마다 기기 한 대(처음부터 있던 방식) · crew = 팀원 모두 자기 기기로 접속, 팀 점수는 팀원 평균 · solo = 개인전 */
+function modeOf(st) { return st && (st.mode === 'crew' || st.mode === 'solo') ? st.mode : 'team'; }
+/* 들어온 사람 목록(rooms/{방}/mem) → [{uid, n, t, hs, on, at}] 들어온 순서. 이름 없는 찌꺼기 칸(끊길 때 on 만 남은 것)은 버린다 */
+function memList(v) {
+  return Object.keys(v || {}).map(function (uid) { var m = v[uid] || {}; return { uid: uid, n: m.n, t: m.t == null ? -1 : Number(m.t), hs: m.hs || '', on: m.on !== false, at: Number(m.at) || 0 }; })
+    .filter(function (m) { return typeof m.n === 'string' && m.n; })
+    .sort(function (a, b) { return a.at - b.at || (a.uid < b.uid ? -1 : 1); });
+}
 var app = document.getElementById('app');
 
 /* ── 시작 신호: fb.js(모듈)가 Firebase 연결을 마치면 fbReady가 풀린다 ── */
@@ -32,10 +41,12 @@ function toArr(x, n) {
   return keys.map(function (k) { return x[k]; });
 }
 function normSt(v) {
-  if (!v || !v.names) return null;
+  if (!v || (!v.names && v.mode !== 'solo')) return null;   // 개인전은 아직 아무도 안 들어와서 이름 칸이 비어 있을 수 있다(Firebase 는 빈 배열을 안 적음)
   var st = JSON.parse(JSON.stringify(v));
+  st.mode = modeOf(st);
   st.names = toArr(st.names);
   var n = st.names.length;
+  st.pu = st.mode === 'solo' ? toArr(st.pu, n).map(function (u) { return u || ''; }) : null;   // 개인전: names[i] 가 누구(uid)인지
   st.totals = toArr(st.totals, n).map(function (t) { return Number(t) || 0; });
   st.played = toArr(st.played);
   st.round = Number(st.round) || 0;
@@ -43,7 +54,7 @@ function normSt(v) {
   st.last = st.last || null;
   if (st.last) st.last.rows = toArr(st.last.rows, n).map(function (r, i) {
     r = r || {};
-    return { t: r.t == null ? i : r.t, s: r.s == null ? null : r.s, r: r.r || 0, p: r.p || 0 };
+    return { t: r.t == null ? i : r.t, s: r.s == null ? null : r.s, r: r.r || 0, p: r.p || 0, k: r.k || 0 };   // k = 평균에 들어간 팀원 수(crew)
   });
   return st;
 }

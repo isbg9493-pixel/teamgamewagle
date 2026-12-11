@@ -60,6 +60,23 @@ function makeDB() {
       if (v == null) return (getAt(p) || {}).uid === uid;
       return v.uid === uid && typeof v.at === 'number' && getAt('rooms/' + room + '/st') != null && /^[0-9]{1,2}$/.test(k[3]);
     }
+    // 👥 들어온 사람(각자 접속): 자기 칸만, 게임방이 열려 있을 때만. 칸 이름·모양 검사
+    if (k[2] === 'mem' && k[3] === uid && getAt('rooms/' + room + '/st') != null) {
+      if (k.length === 4) {
+        if (v == null) return true;
+        if (typeof v !== 'object' || typeof v.n !== 'string' || v.n.length < 1 || v.n.length > 12 || typeof v.at !== 'number') return false;
+        return Object.keys(v).every((f) => f === 'n' || f === 'at' || (f === 't' && typeof v.t === 'number' && v.t >= 0 && v.t < 20) || (f === 'hs' && typeof v.hs === 'string' && v.hs.length <= 8) || (f === 'on' && typeof v.on === 'boolean'));
+      }
+      if (k.length === 5 && k[4] === 'on') return (v == null || typeof v === 'boolean') && (getAt('rooms/' + room + '/mem/' + uid) || {}).n != null;   // 부모의 hasChildren(n, at)
+      return false;
+    }
+    // 사람마다 점수(각자 접속): 들어온 사람만 자기 칸에, 진행 중인 판에만, 최종 점수 뒤에는 못 고침
+    if (k[2] === 'ps' && k.length === 5) {
+      const st = getAt('rooms/' + room + '/st') || {};
+      if (k[4] !== uid || (getAt('rooms/' + room + '/mem/' + uid) || {}).n == null || st.phase !== 'play' || st.rk !== k[3]) return false;
+      if ((getAt(p) || {}).f === true) return false;
+      return v && typeof v.s === 'number' && v.s >= 0 && v.s <= 99999 && typeof v.f === 'boolean';
+    }
     if (k[2] === 'scores' && k.length === 5) {
       const st = getAt('rooms/' + room + '/st') || {};
       if ((getAt('rooms/' + room + '/seats/' + k[4]) || {}).uid !== uid || st.phase !== 'play' || st.rk !== k[3]) return false;
@@ -71,7 +88,7 @@ function makeDB() {
   const deny = () => Promise.reject(Object.assign(new Error('PERMISSION_DENIED'), { code: 'PERMISSION_DENIED' }));
 
   db.client = (uid) => {
-    const disc = [];
+    const disc = [], discSet = [];
     const FB = {
       uid, fbParam: '', offset: 0, connected: true,
       now: () => Date.now() + db.skew,
@@ -87,10 +104,12 @@ function makeDB() {
       },
       remove: (p) => FB.set(p, null),
       tx: (p, fn) => { let nv; try { nv = fn(clone(getAt(p))); } catch (e) { errors.push('tx ' + (e.stack || e)); return Promise.reject(e); } if (nv === undefined) return Promise.resolve({ committed: false }); try { checkVal(nv, p); } catch (e) { errors.push(String(e)); return Promise.reject(e); } if (!canWrite(uid, p, nv)) return deny(); setAt(p, nv); notify(); return Promise.resolve({ committed: true }); },
-      onDisc: (p) => ({ remove: () => { disc.push(p); return Promise.resolve(); }, cancel: () => { const i = disc.indexOf(p); if (i >= 0) disc.splice(i, 1); return Promise.resolve(); } }),
+      onDisc: (p) => ({ remove: () => { disc.push(p); return Promise.resolve(); },
+        set: (v) => { if (!canWrite(uid, p, v)) return deny(); discSet.push([p, v]); return Promise.resolve(); },
+        cancel: () => { const i = disc.indexOf(p); if (i >= 0) disc.splice(i, 1); const j = discSet.findIndex((x) => x[0] === p); if (j >= 0) discSet.splice(j, 1); return Promise.resolve(); } }),
       ts: () => FB.now(),
       onConnected: () => {},
-      _drop: () => { db.subs = db.subs.filter((x) => x.uid !== uid); disc.splice(0).forEach((p) => setAt(p, null)); notify(); },   // 기기가 꺼진 것처럼: 듣기를 끊고 onDisconnect 실행
+      _drop: () => { db.subs = db.subs.filter((x) => x.uid !== uid); disc.splice(0).forEach((p) => setAt(p, null)); discSet.splice(0).forEach((x) => { if (canWrite(uid, x[0], x[1])) setAt(x[0], x[1]); }); notify(); },   // 기기가 꺼진 것처럼: 듣기를 끊고 onDisconnect 실행
     };
     return FB;
   };
@@ -394,6 +413,176 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   hw2.close();
 
   ok(errors.length === 0, '화면 오류 0개' + (errors.length ? ' — ' + errors.slice(0, 3).join(' | ').slice(0, 400) : ''));
+  /* ═════════ ⑤ 팀전 · 팀원 모두 접속 (팀 점수 = 팀원 평균) ═════════ */
+  console.log('⑤ 팀원 모두 접속하는 팀전 (이름·팀 고르기 → 평균 → 내보내기 → 명단에서 고르기 · MKL)');
+  {
+    const w0 = page('host.html', HS, null);
+    const stc = { mode: 'crew', names: ['A', 'B', 'C'], totals: [0, 0, 0] };
+    const mem0 = { u1: { n: '가', t: 0, at: 1 }, u2: { n: '나', t: 0, at: 2 }, u3: { n: '다', t: 1, at: 3 }, u4: { n: '라', t: 1, at: 4 }, bad: { on: false } };
+    const raw = w0.entRaw(stc, { u1: { s: 10, f: true }, u2: { s: 21, f: true }, u3: { s: 7, f: false } }, mem0);
+    ok(raw[0].s === 16 && raw[0].k === 2 && raw[1].s === 7 && raw[1].k === 1 && raw[2] === null, '팀 점수 = 이번 판을 한 팀원의 평균(반올림) · 안 한 팀원은 평균을 깎지 않음 · 아무도 안 한 팀은 미참여');
+    ok(w0.memList(mem0).length === 4 && w0.memList(mem0)[0].n === '가', '들어온 사람 목록: 들어온 순서, 이름 없는 찌꺼기 칸은 버림');
+    const sts = { mode: 'solo', names: [], totals: [], pu: [] };
+    w0.soloSync(sts, { u2: { n: '나', at: 2 }, u1: { n: '가', at: 1 } }); sts.totals[0] = 50;
+    w0.soloSync(sts, { u1: { n: '가가', at: 1 }, u3: { n: '다', at: 9 } });
+    ok(sts.names.join() === '가가,나,다' && sts.pu.join() === 'u1,u2,u3' && sts.totals.join() === '50,0,0', '개인전 참가자 맞추기: 새 사람은 뒤에 0점 · 이름 바꾸면 이름만 · 나간 사람 칸은 남음');
+    ok(w0.normSt({ sid: 'x', mode: 'solo', phase: 'lobby', round: 0 }) && w0.normSt({ sid: 'x', mode: 'solo', phase: 'lobby', round: 0 }).names.length === 0 && w0.normSt({ sid: 'x', phase: 'lobby' }) === null, '개인전은 아직 아무도 없어도(이름 칸이 비어도) 게임방으로 읽힘');
+    w0.close();
+
+    const db = makeDB();
+    const hw = page('host.html', HS, db.client('HOST')); await tick(80);
+    btn(hw, '새 게임방 만들기').click(); await tick(120);
+    const room = hw.H.room, R = 'rooms/' + room;
+    ok(hw.document.querySelectorAll('.mode-seg button').length === 3, '게임방 만들기: 방식 3가지(팀마다 기기 한 대 · 팀원 모두 접속 · 개인전)');
+    hw.document.querySelector('.mode-seg [data-mode="crew"]').click(); await tick(30);
+    save(hw, 'c-setup');
+    hw.document.getElementById('names').value = '빨강\n파랑'; btn(hw, '게임방 열기').click(); await tick(150);
+    let st = hw.normSt(db.get(R + '/st'));
+    ok(st && st.mode === 'crew' && st.names.join() === '빨강,파랑' && /내 이름·팀 고르기/.test(hw.document.body.textContent), '팀원 모두 접속 방식으로 게임방 열기');
+    const P = [];
+    for (let i = 0; i < 4; i++) P.push(page('index.html', PS, db.client('C' + i), 'https://example.test/index.html?r=' + room));
+    await tick(200);
+    ok(P.every((w) => w.document.getElementById('myname')), '참가자: 이름 쓰는 화면');
+    // C0: 화면으로 이름 → 팀 고르기
+    P[0].document.getElementById('myname').value = '  하늘  '; P[0].document.querySelector('form').dispatchEvent(new P[0].Event('submit', { bubbles: true, cancelable: true })); await tick(60);
+    ok(P[0].document.querySelectorAll('.team-btn').length === 2 && /하늘, 우리 팀을 골라줘/.test(P[0].document.body.textContent), '이름을 쓰면 팀 고르기');
+    P[0].document.querySelectorAll('.team-btn')[0].click(); await tick(120);
+    await P[1].pJoinMe({ n: '구름', t: 0 }); await P[2].pJoinMe({ n: '바다', t: 1 }); await P[3].pJoinMe({ n: '장난<b>', t: 1 }); await tick(150);
+    const mem = () => db.get(R + '/mem') || {};
+    ok(mem().C0.n === '하늘' && mem().C0.t === 0 && mem().C0.on === true && mem().C3.n === '장난b' && P[0].P.me && P[0].P.team === 0, '들어가기: 이름(다듬음)·팀·접속 표시 저장');
+    ok(/빨강 👥 하늘 · 구름/.test(P[0].document.body.textContent), '참가자 대기 화면에 같은 팀 친구 이름');
+    ok(/하늘 구름/.test(hw.document.querySelector('.seats').textContent) && /바다/.test(hw.document.querySelector('.seats').textContent) && /4명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실: 팀마다 들어온 팀원 이름 · 접속 4명');
+    save(hw, 'c-lobby'); save(P[0], 'c-wait');
+    // 들어온 사람 창 + 내보내기
+    btn(hw, '들어온 사람 보기').click(); await tick(60);
+    ok(hw.document.querySelectorAll('.who-team').length === 2 && hw.document.querySelectorAll('.who').length === 4, '👥 들어온 사람 창: 팀별 이름');
+    save(hw, 'c-who');
+    [...hw.document.querySelectorAll('.who')].find((x) => /장난/.test(x.textContent)).querySelector('button').click(); await tick(150);
+    ok(!mem().C3 && !P[3].P.me && P[3].document.getElementById('myname'), '✕ 내보내기 → 그 기기는 이름 쓰는 화면으로');
+    hw.document.querySelectorAll('.modal-back').forEach((m) => m.remove());
+    await P[3].pJoinMe({ n: '별', t: 1 }); await tick(100);
+    // 규칙
+    let denied = 0;
+    await P[0].FB.set(R + '/mem/C1', { n: '가짜', at: 1 }).catch(() => denied++);
+    await P[0].FB.set(R + '/mem/C0', { n: '이름이열두글자를훌쩍넘어요', at: 1 }).catch(() => denied++);
+    await P[0].FB.set(R + '/mem/C0', { n: '하늘', at: 1, admin: true }).catch(() => denied++);
+    await P[0].FB.set(R + '/ps/r1/C0', { s: 5, f: false }).catch(() => denied++);
+    ok(denied === 4, '규칙: 남의 칸·너무 긴 이름·모르는 칸·게임 전 점수는 거절');
+    // 게임
+    hw.H.pick = 'tap'; await hw.hAct('start', { gameId: 'tap', dur: 10 }); await tick(150);
+    P[3].pStop(); P[3].FB._drop();   // 별: 시작 전에 기기가 꺼짐 → 이번 판을 안 한 팀원
+    db.skew += 8200; await tick(350);
+    ok(P.slice(0, 3).every((w) => w.P.run && w.P.run.started), '시작: 켜져 있는 세 기기에 게임이 올라감');
+    P[0].P.run.c.add(10); P[1].P.run.c.add(21); P[2].P.run.c.add(8);
+    await tick(700);
+    ok((db.get(R + '/ps/r1/C0') || {}).s === 10 && db.get(R + '/scores') == null && mem().C3.on === false, '점수는 사람마다 자기 칸(ps)에 · 끊긴 기기는 접속 표시가 꺼짐');
+    ok(JSON.stringify(hw.H.scores) === '[16,8]', '진행자 실시간 점수 = 팀 평균 [16, 8]');
+    denied = 0;
+    await P[1].FB.set(R + '/ps/r1/C0', { s: 999, f: false }).catch(() => denied++);
+    await db.client('NOBODY').set(R + '/ps/r1/NOBODY', { s: 999, f: false }).catch(() => denied++);
+    ok(denied === 2, '규칙: 남의 점수·안 들어온 기기의 점수는 거절');
+    save(hw, 'c-play');
+    db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
+    st = hw.normSt(db.get(R + '/st'));
+    ok(st.phase === 'result' && st.totals.join() === '100,90' && st.last.rows[0].s === 16 && st.last.rows[0].k === 2 && st.last.rows[1].k === 1, '결과: 빨강 평균 16(2명) 1등 · 파랑 평균 8(1명 — 꺼진 기기는 빼고) 2등');
+    ok(/2명 평균/.test(hw.document.body.textContent) && /우리 팀 1등/.test(P[0].document.body.textContent) && /팀 평균 16점/.test(P[0].document.body.textContent) && /내 점수 10점/.test(P[0].document.body.textContent), '결과 화면: 진행자 "2명 평균" · 참가자 "우리 팀 1등 · 팀 평균 · 내 점수"');
+    save(hw, 'c-result'); save(P[0], 'c-presult');
+    ok(errors.length === 0, '오류 없음' + (errors.length ? ': ' + errors[0] : ''));
+    // 새로고침: 서버에 남은 내 칸으로 이어서
+    const again = page('index.html', PS, db.client('C1'), 'https://example.test/index.html?r=' + room); await tick(250);
+    ok(again.P.me && again.P.me.n === '구름' && again.P.team === 0 && !again.document.getElementById('myname'), '새로고침해도 내 이름·팀으로 이어짐');
+    // 체크보드 명단이 이어진 방: 이름만 고르면 팀까지
+    await hw.hAct('create', { names: ['1모둠', '2모둠'], mode: 'crew', cls: { t: [{ s01: '김하늘', s02: '새이름' }, { s03: '이구름' }], m: '2026-12' } }); await tick(250);
+    ok(Object.keys(mem()).length === 0 && !P[0].P.me, '게임방을 새로 열면 들어온 사람 목록이 비고 모두 다시 들어옴');
+    ok(P[0].document.querySelectorAll('.name-btn').length === 3 && P[0].document.querySelectorAll('.name-team').length === 2 && !P[0].document.getElementById('myname'), '명단이 이어진 방: 팀별 이름 단추(이름을 쓰지 않음)');
+    save(P[0], 'c-names');
+    [...P[0].document.querySelectorAll('.name-btn')].find((b) => /이구름/.test(b.textContent)).click(); await tick(120);
+    [...P[1].document.querySelectorAll('.name-btn')].find((b) => /김하늘/.test(b.textContent)).click(); await tick(120);
+    ok(mem().C0.hs === 's03' && mem().C0.t === 1 && mem().C1.hs === 's01' && mem().C1.t === 0, '이름을 고르면 그 모둠 팀으로 저절로 (체크보드 번호 기억)');
+    ok([...P[2].document.querySelectorAll('.name-btn')].find((b) => /김하늘/.test(b.textContent)).classList.contains('on'), '다른 기기 화면에 "들어옴" 표시');
+    await hw.hAct('start', { gameId: 'tap', dur: 10 }); await tick(150); db.skew += 8200; await tick(350);
+    P[0].P.run.c.add(5); P[1].P.run.c.add(9); await tick(600);
+    db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
+    const plan = hw.mklPlan();
+    ok(plan.length === 2 && plan[0].sid === 's01' && plan[0].amt === 1 + hw.MKL_RULE.first && plan[1].sid === 's03' && plan[1].amt === 1 && !!hw.mklBtn(), 'MKL 계산표: 들어온 학생만(결석 s02 는 없음) · 1등 팀 +3 · 꼴찌 팀은 참가만');
+    hw.close(); P.forEach((w) => w.close()); again.close();
+  }
+
+  /* ═════════ ⑥ 개인전 ═════════ */
+  console.log('⑥ 개인전 (이름으로 들어오기 → 개인 순위 → 늦게 온 사람 → 최종 · MKL)');
+  {
+    const db = makeDB();
+    const hw = page('host.html', HS, db.client('HOST')); await tick(80);
+    btn(hw, '새 게임방 만들기').click(); await tick(120);
+    const room = hw.H.room, R = 'rooms/' + room;
+    hw.document.querySelector('.mode-seg [data-mode="solo"]').click(); await tick(30);
+    ok(hw.document.getElementById('names').closest('label').hidden && hw.document.querySelector('.mode-seg [data-mode="solo"]').classList.contains('on'), '개인전을 고르면 팀 이름 칸이 사라짐');
+    btn(hw, '게임방 열기').click(); await tick(150);
+    let st = hw.normSt(db.get(R + '/st'));
+    ok(st && st.mode === 'solo' && st.names.length === 0 && /이름 넣기/.test(hw.document.body.textContent) && btn(hw, '게임 시작').disabled, '개인전 게임방: 아직 아무도 없음 · 시작 단추 잠김');
+    const P = [];
+    for (let i = 0; i < 3; i++) P.push(page('index.html', PS, db.client('S' + i), 'https://example.test/index.html?r=' + room));
+    await tick(200);
+    P[0].document.getElementById('myname').value = '하늘'; P[0].document.querySelector('form').dispatchEvent(new P[0].Event('submit', { bubbles: true, cancelable: true })); await tick(120);
+    await P[1].pJoinMe({ n: '구름' }); await P[2].pJoinMe({ n: '바다' }); await tick(150);
+    ok(db.get(R + '/mem/S0').n === '하늘' && db.get(R + '/mem/S0').t == null && /하늘/.test(P[0].document.querySelector('h1').textContent), '이름만 넣고 들어가기(팀 없음)');
+    ok(['하늘', '구름', '바다'].every((n) => hw.document.querySelector('.seats').textContent.includes(n)) && /3명/.test(hw.document.querySelector('.join').textContent), '진행자 대기실에 들어온 사람 이름 · 접속 3명');
+    save(hw, 's-lobby');
+    hw.document.querySelector('.tile').click(); await tick(30);
+    ok(!btn(hw, '게임 시작').disabled, '한 명이라도 들어오면 시작할 수 있음');
+    await hw.hAct('start', { gameId: 'tap', dur: 10 }); await tick(150);
+    st = hw.normSt(db.get(R + '/st'));
+    ok(st.names.join() === '하늘,구름,바다' && st.pu.join() === 'S0,S1,S2' && st.totals.join() === '0,0,0', '시작하는 순간 들어와 있는 사람이 참가자가 됨');
+    const late = page('index.html', PS, db.client('S3'), 'https://example.test/index.html?r=' + room); await tick(200);
+    await late.pJoinMe({ n: '늦음' }); await tick(120);
+    ok(/게임이 먼저 시작됐어/.test(late.document.body.textContent) && !late.P.run, '게임이 시작된 뒤에 들어온 사람은 다음 판부터');
+    db.skew += 8200; await tick(350);
+    P[0].P.run.c.add(4); P[1].P.run.c.add(12); P[2].P.run.c.add(4); await tick(700);
+    ok(JSON.stringify(hw.H.scores) === '[4,12,4]', '진행자 실시간 점수 = 사람마다');
+    save(hw, 's-play');
+    db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
+    st = hw.normSt(db.get(R + '/st'));
+    ok(st.phase === 'result' && st.totals.join() === '90,100,90', '결과: 구름 1등 100 · 하늘·바다 공동 2등 90');
+    ok(/2등\s+\+90점/.test(P[0].document.body.textContent) && /3명 중/.test(P[0].document.body.textContent) && /내 점수/.test(P[0].document.body.textContent), '참가자 화면: 내 등수·내 점수');
+    save(hw, 's-result'); save(P[0], 's-presult');
+    await hw.hAct('lobby'); await tick(100);
+    ok(hw.document.querySelector('.seats').textContent.includes('늦음'), '대기실에 늦게 온 사람도 보임');
+    await hw.hAct('start', { gameId: 'tap', dur: 10 }); await tick(150); db.skew += 8200; await tick(350);
+    st = hw.normSt(db.get(R + '/st'));
+    ok(st.names.length === 4 && st.names[3] === '늦음' && late.P.run && late.P.run.started, '다음 판에는 늦게 온 사람도 참가');
+    late.P.run.c.add(30); P[0].P.run.c.add(1); await tick(600);
+    db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
+    st = hw.normSt(db.get(R + '/st'));
+    ok(st.totals.join() === '180,100,90,100', '둘째 판 누적: 늦음 100 · 하늘 90+90 · 안 한 사람은 그대로');
+    await hw.hAct('final'); await tick(150);
+    ok(hw.document.querySelectorAll('.res-row').length === 4 && errors.length === 0, '최종 발표 화면(4명)' + (errors.length ? ' — ' + errors[0] : ''));
+    save(hw, 's-final');
+    // 사람이 많을 때(21명~): 순위표는 위 12줄, 최종은 10등까지
+    const big = { sid: 'b', mode: 'solo', phase: 'final', round: 1, names: [], totals: [], pu: [] };
+    for (let i = 0; i < 26; i++) { big.names.push('학생' + (i + 1)); big.totals.push(300 - i * 10); big.pu.push('B' + i); }
+    await hw.FB.set(R + '/st', big); await tick(200);
+    ok(hw.document.querySelectorAll('.res-row').length === 10 && /모두 26명/.test(hw.document.body.textContent), '26명 개인전 최종: 10등까지만 발표');
+    const bars = hw.makeBars(big.names); hw.document.body.appendChild(bars.el); bars.set(big.totals);
+    ok([...bars.el.querySelectorAll('.bar-row')].filter((r) => r.style.display !== 'none').length === 12, '26명 순위 막대: 위 12줄만');
+    bars.el.remove();
+    // 명단에서 고르기 + MKL
+    await hw.hAct('create', { names: [], mode: 'solo', cls: { t: [{ s01: '김하늘', s02: '새이름', s03: '이구름' }], m: '' } }); await tick(250);
+    ok(P[0].document.querySelectorAll('.name-btn').length === 3 && !P[0].document.querySelector('.name-team'), '명단이 이어진 개인전: 이름 단추');
+    [...P[0].document.querySelectorAll('.name-btn')].find((b) => /김하늘/.test(b.textContent)).click();
+    [...P[1].document.querySelectorAll('.name-btn')].find((b) => /이구름/.test(b.textContent)).click(); await tick(150);
+    await P[2].pJoinMe({ n: '새이름', hs: 's02' }); await tick(100);
+    await hw.hAct('start', { gameId: 'tap', dur: 10 }); await tick(150); db.skew += 8200; await tick(350);
+    P[0].P.run.c.add(3); P[1].P.run.c.add(9); P[2].P.run.c.add(6); await tick(600);
+    db.skew += 10500; await tick(400); db.skew += 4500; await tick(500);
+    const plan = hw.mklPlan();
+    ok(plan.length === 3 && plan[0].sid === 's03' && plan[0].amt === 4 && plan[1].sid === 's02' && plan[1].amt === 3 && plan[2].sid === 's01' && plan[2].amt === 1, 'MKL 계산표(개인전): 1등 +3 · 2등 +2 · 꼴찌는 참가만');
+    // 진행자가 팀 기기 방식으로 다시 열면 참가자는 팀 고르기로
+    await hw.hAct('create', { names: ['가', '나'] }); await tick(250);
+    ok(!P[0].P.me && P[0].document.querySelectorAll('.team-btn').length === 2 && db.get(R + '/mem') == null, '방식을 팀 기기 한 대로 바꿔 열면 참가자는 팀 고르기 화면으로');
+    ok(errors.length === 0, '오류 없음' + (errors.length ? ': ' + errors.slice(0, 2).join(' | ') : ''));
+    hw.close(); P.forEach((w) => w.close()); late.close();
+  }
+
   console.log('\n' + (fail ? '실패 ' + fail + '개' : '모두 통과 ✅') + ' (' + pass + '개 확인)');
   hw.close(); players.forEach((w) => w.close()); p3.close();
   process.exit(fail ? 1 : 0);
