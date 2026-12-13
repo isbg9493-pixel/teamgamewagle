@@ -379,8 +379,8 @@ function hSetup() {
   /* 방식 고르기: 팀마다 기기 한 대 / 팀원 모두 접속(평균) / 개인전 */
   var hint = h('p', { class: 'hint' }), mklHint = h('p', { class: 'hint' });
   /* 각자 접속 방식은 새 경로(mem·ps)를 쓴다 → 예전 규칙이면 학생이 못 들어온다. 진행 기기는 방 주인이라 스스로 알 수 없어서 안내만 한다 */
-  var ruleNote = h('p', { class: 'hint rule-note' }, '⚠️ 이 방식을 처음 쓴다면 Firebase 보안 규칙을 한 번 새로 게시해야 학생이 들어올 수 있어. ',
-    h('a', { href: 'setup.html' + (FB.fbParam ? '?fb=' + encodeURIComponent(FB.fbParam) : ''), target: '_blank', rel: 'noopener' }, '설정 안내 → 규칙 복사'));
+  var ruleNote = h('div', { class: 'rule-note' });   // 🛡️ 규칙 최신 확인·복사·Firebase 콘솔 바로가기 (예전엔 setup 안내로 보냈다)
+  setTimeout(function () { rulesCard(ruleNote); }, 0);
   var modeBtns = {};
   var modeSeg = h('div', { class: 'mode-seg', role: 'group', 'aria-label': '게임 방식' }, Object.keys(MODE_INFO).map(function (k) {
     return modeBtns[k] = h('button', { type: 'button', 'data-mode': k, onclick: function () { if (mode === k) return; mode = k; store('tg_mode', k); setPend(null); paint(); } },
@@ -397,7 +397,6 @@ function hSetup() {
     Object.keys(modeBtns).forEach(function (k) { modeBtns[k].classList.toggle('on', k === mode); modeBtns[k].setAttribute('aria-pressed', k === mode ? 'true' : 'false'); });
     hint.textContent = MODE_INFO[mode].hint;
     var solo = mode === 'solo';
-    ruleNote.hidden = mode === 'team';
     teamRow.hidden = solo; namesField.hidden = solo; grpBtn.hidden = solo; rndBtn.hidden = solo; rosBtn.hidden = !solo;
     mklHint.textContent = solo ? '연결하면 학생이 이름을 쓰지 않고 명단에서 골라요(안 하면 이름을 직접 써요). 처음 한 번은 체크보드 교사 비밀번호를 물어요.'
       : mode === 'crew' ? '연결하면 학생이 명단에서 자기 이름만 골라도 자기 팀으로 들어가요(안 하면 이름을 쓰고 팀을 골라요). 무작위는 위의 팀 수(−/+)만큼 나눠요.'
@@ -800,4 +799,7 @@ function confetti() {
 
 /* ═════════════════════ 시작 ═════════════════════ */
 document.title = TITLE + ' · 진행자';
-fbReady.then(hInit, fbFailScreen);
+/* 🛡️ 보안 규칙 도우미 (js/rules-card.js): 최신인지 확인 + 규칙 복사 + Firebase 규칙 화면 바로가기. 규칙을 바꾸면 RULES_VER 와 database.rules.json 의 _rv 를 함께 올린다 */
+var RULES_VER = 'r20261213a';
+function rulesCard(el) { if (window.RulesCard && window.FB) RulesCard.mount({ ver: RULES_VER, projectId: FB.projectId, dbURL: FB.dbURL, card: el || null, get: function (p) { return FB.get(p); } }); }
+fbReady.then(function (fb) { rulesCard(null); return hInit(fb); }, fbFailScreen);

@@ -121,3 +121,8 @@ ps/r{n}/{uid}        {s, f}     사람마다 낸 점수 (mem 에 있는 사람�
 
 ## 7. 배포
 GitHub Pages: `main` / `(root)`. 진행자 `https://isbg9493-pixel.github.io/teamgamewagle/host.html`, 참가자는 QR(`…/?r=방번호`).
+
+## 🛡️ 보안 규칙 도우미 (2026-12-13, `js/rules-card.js` — 자체개발앱 공용)
+- 관리 화면에 카드: 게시된 규칙이 최신인지(`_rv/{버전}` 읽기) · [📋 규칙 복사] · [🔥 Firebase 규칙 열기](이 프로젝트 규칙 화면으로 바로) · 다시 확인. 옛 규칙이면 화면 위에 띠.
+- **규칙을 바꿀 때**: `database.rules.json` 의 `_rv` 버전과 코드의 `RULES_VER` 를 **같이** 올린다 → 관리 화면이 ⚠️ 를 띄움.
+- 위치: 진행 화면 게임방 만들기(예전 규칙 안내 자리, `host.js ruleNote`)

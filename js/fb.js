@@ -49,8 +49,10 @@ async function boot() {
     signInAnonymously(auth).catch((e) => { off(); rej(e); });
   });
 
+  const cfg = configFromCode(code);
   const FB = {
     uid: user.uid,
+    projectId: cfg.projectId, dbURL: cfg.databaseURL,   // 🛡️ 보안 규칙 도우미(rules-card.js)가 Firebase 콘솔 주소를 만들 때
     fbParam: code === (window.DEFAULT_FB || '') ? '' : code,   // 기본값이면 주소에 안 붙인다(QR이 짧아짐)
     offset: 0,
     connected: false,
