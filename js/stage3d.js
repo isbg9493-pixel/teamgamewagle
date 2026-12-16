@@ -14,7 +14,8 @@
  *   | S.podium(names, top, rest) | S.final(names, order) → S.finalReveal([k…], done) | S.idle()
  * 점수·순위 계산은 하나도 하지 않는다(받은 값을 그리기만).
  */
-const CDN = ['https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js', 'https://unpkg.com/three@0.170.0/build/three.module.js'];
+/* three.js 0.170: 저장소 안 파일(vendor/)을 먼저 — 학교망이 외부 주소를 막아도 3D 가 켜지게(2026-12-16). 못 읽으면 예전처럼 CDN */
+const CDN = [new URL('../vendor/three.module.min.js', import.meta.url).href, 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js', 'https://unpkg.com/three@0.170.0/build/three.module.js'];
 const Stage3D = (window.Stage3D = { on: false });
 let THREE, renderer, scene, camera, clock, tagLayer, GRAD, G = {};
 const S = { n: 0, names: [], chars: [], mode: '', steps: [], trackG: null, laneW: 1.6,

@@ -34,18 +34,18 @@ function mklLib() {
 function mklConnect() {
   if (MKL.hub && MKL.teacher) return Promise.resolve(true);
   var code = store('tg_mkl_code') || MKL_HUB_DEFAULT;
-  return mklLib().then(function (lib) {
+  return mklLib().then(async function (lib) {
     if (!lib.configFromCode(code)) {
-      code = (prompt('우리반 체크보드 연결 코드(apiKey.projectId.region)를 넣어 주세요', '') || '').trim();
+      code = (await AK.prompt('우리반 체크보드 연결 코드(apiKey.projectId.region)를 넣어 주세요', '') || '').trim();
       if (!lib.configFromCode(code)) return false;
     }
     return lib.connectHub(code, { name: 'mkl-hub-tg' }).then(function (hub) {
       MKL.hub = hub;
       return hub.isTeacher();
-    }).then(function (t) {
+    }).then(async function (t) {
       MKL.teacher = t;
       if (t) return true;
-      var pw = prompt('우리반 체크보드 [교사 비밀번호]를 넣어 주세요.\n(이 기기에서 한 번만 물어요)', '');
+      var pw = await AK.prompt('우리반 체크보드 [교사 비밀번호]를 넣어 주세요.\n(이 기기에서 한 번만 물어요)', { password: true });
       if (!pw) return false;
       return MKL.hub.teacherLogin(pw).then(function (ok) {
         MKL.teacher = ok;
