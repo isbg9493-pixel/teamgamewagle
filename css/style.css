@@ -679,3 +679,40 @@ body.s3d-tight .s3-tag em { font-size: clamp(13px, 1.2vw, 22px); }
 .ct-field.hide .ct-dot { visibility: hidden; }
 .ct-field.hide::after { content: "?"; position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: clamp(60px, 20vw, 120px); color: rgba(255,255,255,.25); }
 .ct-opts.wait .opt { opacity: .35; }
+
+/* ───────── 2026-12-18 새 게임 7종 ───────── */
+/* 🕐 몇 시일까 */
+.ck-face { width: min(62vw, 34vh, 280px); aspect-ratio: 1; }
+.ck-face svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 0 rgba(0,0,0,.35)); }
+.q-big.ck-hide { display: none; }
+/* 👤 그림자 맞히기: 큰 그림은 까만 그림자, 보기는 원래 색 */
+.q-big.sh-big { filter: brightness(0) drop-shadow(0 0 1px rgba(255,255,255,.9)) drop-shadow(0 0 10px rgba(255,255,255,.5)); font-size: clamp(90px, 28vw, 170px); line-height: 1.1; }
+.sh-opts .opt { font-size: clamp(36px, 11vw, 56px); padding: 12px 6px; line-height: 1.15; }
+/* 🎯 딱 멈춰 */
+.am-bar { position: relative; width: min(100%, 560px); height: 74px; border-radius: 18px; background: var(--chalk); box-shadow: inset 0 0 0 4px rgba(0,0,0,.08), 0 5px 0 rgba(0,0,0,.35); overflow: hidden; }
+.am-zone { position: absolute; top: 0; bottom: 0; background: rgba(46, 204, 138, .45); }
+.am-core { position: absolute; top: 0; bottom: 0; background: #1fae6b; }
+.am-needle { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px var(--sun); }
+.am-bar.hit { box-shadow: 0 0 0 4px var(--mint), 0 5px 0 rgba(0,0,0,.35); }
+.am-bar.miss { box-shadow: 0 0 0 4px var(--flag), 0 5px 0 rgba(0,0,0,.35); animation: shake .25s; }
+/* 🔍 혼자 다른 그림 */
+.op-cell { font-family: inherit; font-size: clamp(24px, 9vw, 52px); line-height: 1; }
+.op-grid[data-n="5"] .op-cell { font-size: clamp(20px, 6.6vw, 40px); }
+/* 🃏 짝 뒤집기: 뒷면은 남색 + 별 무늬, 뒤집으면 흰 면 */
+.fp-card { background: #2b3f9e; background-image: radial-gradient(circle at 50% 50%, rgba(255,210,63,.55) 0 14%, transparent 15%); font-size: clamp(26px, 9vw, 50px); line-height: 1; transition: background-color .15s; }
+.fp-card .fp-face { visibility: hidden; }
+.fp-card.up { background: var(--chalk); background-image: none; }
+.fp-card.up .fp-face { visibility: visible; }
+.fp-card.got { background: var(--mint); opacity: .75; }
+/* 🧮 목표 수 */
+.tg-goal { font-size: clamp(38px, 11vw, 72px); letter-spacing: 0; }
+.tg-grid { aspect-ratio: auto; grid-auto-rows: minmax(64px, 1fr); width: min(100%, 520px); }
+.tg-card.sel { background: var(--sun); transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.tg-grid.miss { opacity: .6; }
+/* 📏 어림 왕 */
+.gs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, 620px); }
+.gs-card { position: relative; border: 0; border-radius: 18px; background: var(--chalk); padding: 6px; box-shadow: 0 5px 0 rgba(0,0,0,.35); aspect-ratio: 1; }
+.gs-card svg { width: 100%; height: 100%; display: block; }
+.gs-card.good { box-shadow: 0 0 0 5px var(--mint), 0 5px 0 rgba(0,0,0,.35); }
+.gs-card.bad { box-shadow: 0 0 0 5px var(--flag), 0 5px 0 rgba(0,0,0,.35); animation: shake .25s; }
+.gs-val { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-weight: 900; color: var(--ink); font-size: 16px; }

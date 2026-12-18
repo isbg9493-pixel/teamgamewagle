@@ -189,7 +189,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
   {
     const w = page('index.html', PS, null);
     const ids = Object.keys(w.GAMES);
-    ok(ids.length === 30 && !w.GAMES.chosung && w.GAME_ORDER.length === 30 && w.GAME_ORDER.every((id) => w.GAMES[id]), '게임 30종 (' + ids.length + ') · 초성 퀴즈는 뺌 · 차례표와 맞음');
+    ok(ids.length === 37 && !w.GAMES.chosung && w.GAME_ORDER.length === 37 && w.GAME_ORDER.every((id) => w.GAMES[id]), '게임 37종 (' + ids.length + ') · 초성 퀴즈는 뺌 · 차례표와 맞음');
     ok(ids.every((id) => { const d = w.GAMES[id]; return d.name && d.ico && d.how && d.cat && typeof d.mount === 'function'; }), '모든 게임에 이름·그림·설명·분류·mount 가 있음');
     // 장식용 무작위(Math.random)는 두 번을 일부러 다르게 준다 → 문제를 c.rng() 가 아니라 Math.random 으로 뽑는 게임이 있으면 첫 화면이 달라져 잡힌다(위치·색 같은 style 은 빼고 비교)
     const realRand = w.Math.random;
@@ -236,7 +236,7 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
         if (b.c.score === frozen) stopped++; else bad.push(id + ': 끝난 뒤에도 점수가 바뀜');
       } catch (e) { bad.push(id + ': ' + (e.stack || e).split('\n').slice(0, 2).join(' ')); w.Math.random = realRand; }
     }
-    ok(mounted === ids.length, '30종 모두 화면에 올라감 (' + mounted + ')');
+    ok(mounted === ids.length, '37종 모두 화면에 올라감 (' + mounted + ')');
     ok(fair === ids.length, '같은 씨앗 → 모든 팀이 같은 첫 화면 (' + fair + ')');
     ok(tapsOk === ids.length, '마구 눌러도 오류 없음 · 점수는 0 이상 (' + tapsOk + ')');
     ok(stopped === ids.length, '끝난 뒤에는 점수가 더 안 바뀜 (' + stopped + ')');
@@ -289,6 +289,66 @@ const btn = (w, text) => [...w.document.querySelectorAll('button')].find((b) => 
         ok(early === 0 && /컵을 눌러/.test(info1) && (right ? sc === 3 : sc === 0) && $$(G.area, '.cu-cup.has').length === 1, '야바위 컵: 섞는 동안은 못 누름 · ' + (right ? '맞혀서 +3(섞은 횟수)' : '틀려서 -2(0점 아래로는 안 감)') + ' · 공이 든 컵을 보여 줌');
         await tick(1400);
         ok(/2번째 판 · 4번 섞어/.test(G.area.querySelector('.q-sub').textContent), '야바위 컵: 다음 판은 한 번 더 섞음');
+        G.stop(); }
+      // ── 2026-12-18 새 게임 7종 ──
+      // 🕐 몇 시일까: 보기 4개가 모두 다름 · 정답 +1 · 오답 -1 · 11번째부터 1분 단위
+      G = mountGame('clock', 21); { let dup = 0, good = 0, minute = false;
+        for (let i = 0; i < 14; i++) {
+          const os = $$(G.area, '.opt'), labs = os.map((o) => o.textContent); if (new Set(labs).size !== 4) dup++;
+          if (i >= 10 && labs.some((l) => /분/.test(l) && !/(0|5)분/.test(l))) minute = true;
+          const before = G.c.score, r = os.find((o) => o._ok); tap(w, r); await tick(10); if (G.c.score === before + 1) good++;
+        }
+        const r0 = G.c.score, wr = $$(G.area, '.opt').find((o) => !o._ok); tap(w, wr); await tick(10);
+        ok(dup === 0 && good === 14 && G.c.score === r0 - 1 && G.area.querySelector('.ck-face svg') && minute, '몇 시일까: 시계 그림 · 보기 4개 모두 다름 · 정답 +1 · 오답 -1 · 뒤로 가면 1분 단위');
+        G.stop(); }
+      // 👤 그림자: 큰 그림(그림자)은 보기 가운데 정답과 같음
+      G = mountGame('shadow', 5); { let same = 0;
+        for (let i = 0; i < 10; i++) { const big = G.area.querySelector('.q-big').textContent, r = $$(G.area, '.opt').find((o) => o._ok); if (r.textContent === big) same++; tap(w, r); await tick(10); }
+        ok(same === 10 && G.c.score === 10 && G.area.querySelector('.q-big.sh-big'), '그림자 맞히기: 그림자 = 정답 보기 · 맞히면 +1');
+        G.stop(); }
+      // 🎯 딱 멈춰: 한 판에 한 번만 · 점수 -1~+3 · 빗나가도 0점 아래로 안 감
+      G = mountGame('aim', 3); { const btn = G.area.querySelector('.am-btn'); await tick(120);
+        tap(w, btn); const s1 = G.c.score; tap(w, btn); tap(w, btn); const s2 = G.c.score;
+        ok(s1 >= 0 && s1 <= 3 && s2 === s1 && /번째|명중|가운데|아깝|빗나/.test(G.area.querySelector('.q-sub').textContent), '딱 멈춰: 한 판에 한 번만 눌림 (+' + s1 + ')');
+        await tick(1000); ok(/2번째/.test(G.area.querySelector('.q-sub').textContent), '딱 멈춰: 다음 판으로');
+        G.stop(); }
+      // 🔍 혼자 다른 그림: 다른 그림은 딱 하나 · 맞히면 +1 · 틀리면 멈춤(바로 정답 눌러도 무시)
+      G = mountGame('oddpic', 9); { const cells = $$(G.area, '.op-cell'), txt = cells.map((b) => b.textContent);
+        const odd = cells.find((b) => txt.filter((t) => t === b.textContent).length === 1), wrongC = cells.find((b) => b !== odd);
+        const oneOdd = cells.filter((b) => txt.filter((t) => t === b.textContent).length === 1).length === 1;
+        tap(w, wrongC); tap(w, odd); const s1 = G.c.score; await tick(850);
+        const cells2 = $$(G.area, '.op-cell'), t2 = cells2.map((b) => b.textContent), odd2 = cells2.find((b) => t2.filter((t) => t === b.textContent).length === 1); tap(w, odd2);
+        ok(oneOdd && s1 === 0 && G.c.score === 1, '혼자 다른 그림: 다른 그림은 하나 · 틀리면 잠깐 멈춤 · 맞히면 +1');
+        G.stop(); }
+      // 🃏 짝 뒤집기: 8쌍 · 다르면 덮음 · 같으면 +2 · 다 찾으면 +4 새 판
+      G = mountGame('flip', 4); { const cs = $$(G.area, '.fp-card'), em = cs.map((b) => b._e);
+        const pairs = new Set(em).size === 8 && em.length === 16;
+        const a = cs[0], b = cs.find((x) => x._e !== a._e); tap(w, a); tap(w, b); await tick(20);
+        const third = cs.find((x) => x !== a && x !== b); tap(w, third); const lockedOk = !third.classList.contains('up');
+        await tick(760); const down = !a.classList.contains('up') && !b.classList.contains('up');
+        const done = new Set(); for (const x of cs) { if (done.has(x._e)) continue; done.add(x._e); const y = cs.find((z) => z !== x && z._e === x._e); tap(w, x); tap(w, y); await tick(5); }
+        ok(pairs && lockedOk && down && G.c.score === 20, '짝 뒤집기: 8쌍 · 틀리면 잠깐 못 누르고 다시 덮임 · 짝 +2 × 8 + 다 찾으면 +4 (' + G.c.score + ')');
+        await tick(950); ok(/2번째 판/.test(G.area.querySelector('.q-sub').textContent) && $$(G.area, '.fp-card.up').length === 0, '짝 뒤집기: 다 찾으면 새 판');
+        G.stop(); }
+      // 🧮 목표 수: 답이 되는 짝이 딱 하나 · 맞히면 +2 · 틀리면 -1 · 6번째부터 곱하기
+      G = mountGame('target', 13); { let uniq = 0, mul = false;
+        for (let i = 0; i < 14; i++) {
+          const goalT = G.area.querySelector('.tg-goal').textContent, T = +goalT.split('=')[1], op = /×/.test(goalT) ? '*' : /−/.test(goalT) ? '-' : '+';
+          if (i >= 5 && i < 10 && op === '*') mul = true;
+          const cs = $$(G.area, '.tg-card'), f = (x, y) => op === '+' ? x + y : op === '*' ? x * y : Math.abs(x - y); let n = 0, pr = null;
+          for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) if (f(cs[a]._v, cs[b]._v) === T) { n++; pr = [cs[a], cs[b]]; }
+          if (n === 1) uniq++;
+          if (i === 0) { const wa = cs.find((x) => x !== pr[0] && x !== pr[1]); tap(w, wa); tap(w, pr[0]); await tick(10); const s = G.c.score; await tick(760); ok(s === 0, '목표 수: 틀린 짝은 -1(0점 아래로는 안 감) + 잠깐 멈춤'); }
+          tap(w, pr[0]); tap(w, pr[1]); await tick(500);
+        }
+        ok(uniq === 14 && mul && G.c.score === 28, '목표 수: 답 짝은 늘 하나 · 6번째부터 곱하기 · 맞히면 +2 (' + uniq + '/14)');
+        G.stop(); }
+      // 📏 어림 왕: 선 → 각 → 원 차례 · 정답 +1 · 오답 -1 + 값 보여 줌
+      G = mountGame('guess', 8); { const kinds = [];
+        for (let i = 0; i < 3; i++) { kinds.push(G.area.querySelector('.q-sub').textContent); tap(w, $$(G.area, '.gs-card').find((x) => x._ok)); await tick(400); }
+        const s = G.c.score; tap(w, $$(G.area, '.gs-card').find((x) => !x._ok)); await tick(20);
+        const shown = $$(G.area, '.gs-val').every((x) => x.textContent);
+        ok(/긴 선/.test(kinds[0]) && /각/.test(kinds[1]) && /원/.test(kinds[2]) && s === 3 && G.c.score === 2 && shown, '어림 왕: 선·각·원 차례 · 맞히면 +1 · 틀리면 -1 + 길이·각도 보여 줌');
         G.stop(); }
       // 어느 쪽이 클까: 값이 같은 문제 없음 · 큰 쪽 +1 · 작은 쪽 -1 + 답 보여 줌 · 문제 번호에 따라 식이 어려워짐
       G = mountGame('bigger', 11); { const val = (t) => { const p = t.replace(/×/g, '*').replace(/−/g, '-'); return Function('return ' + p)(); };

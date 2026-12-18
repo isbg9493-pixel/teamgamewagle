@@ -1,4 +1,4 @@
-/* 와글와글 팀게임 — 미니게임 30종
+/* 와글와글 팀게임 — 미니게임 37종
  * 원본 GAS 버전에서 옮긴 뒤 2026-12-08 '손맛' 업그레이드(juiceFor: 점수 팝업·콤보·효과음·진동·오답 흔들림)와
  * 게임별 개선(황금 두더지, 징글벨·돌림노래, 별 배경, 문제·낱말 추가 등)을 더했다.
  * 점수 규칙은 같은 씨앗(rng)으로 모든 팀이 똑같이 받는다 — 새 무작위 요소도 반드시 c.rng() 로.
@@ -1232,3 +1232,256 @@ GAME_ORDER = ['tap', 'beat', 'shake', 'rub', 'mole', 'rps', 'run', 'piano', 'sto
   'react', 'stack', 'lines', 'bomb', 'dodge', 'oddeven', 'arrow', 'balloon', 'gugu', 'hunt',
   'memory', 'safe', 'color', 'trivia',
   'freeze', 'puff', 'cups', 'bigger', 'scramble', 'count'];
+
+/* ───────── 2026-12-18 새 게임 7종 (선생님이 "전부 다!") ─────────
+   🕐 몇 시일까 · 👤 그림자 맞히기 · 🎯 딱 멈춰 · 🔍 혼자 다른 그림 · 🃏 짝 뒤집기 · 🧮 목표 수 만들기 · 📏 어림 왕
+   모두: 점수에 닿는 무작위는 c.rng() 만, 문제 하나마다 뽑는 횟수는 문제 번호로만 정해짐(팀 행동과 상관없음), 틀리면 감점·멈춤 */
+var SHADOW_SETS = [   // 그림자가 동그라미만 남는 것(공·사과·귤)은 빼고, 모양이 뚜렷한 것만
+  ['🐇', '🐓', '🦆', '🐌', '🦋', '🐝', '🐙', '🦈'], ['🐘', '🦒', '🐪', '🦕', '🐊', '🦘', '🐢', '🦀'],
+  ['🚗', '🚌', '🚲', '🚀', '✈️', '🚁', '⛵', '🚂'], ['🎸', '🎺', '🥁', '🎷', '🎹', '🔔', '📯', '🎻'],
+  ['🍌', '🍇', '🍓', '🍕', '🍦', '🍉', '🥕', '🍔'], ['🏆', '🎮', '📷', '⏳', '🔨', '🧲', '🪁', '⚓'],
+  ['🌵', '🌲', '🌴', '🍄', '🌻', '🌷', '🍁', '☘️'], ['☂️', '⏰', '✂️', '🔑', '💡', '🧸', '👓', '🎈']
+];
+var ODD_PAIRS = [
+  ['🍎', '🍏'], ['⭐', '🌟'], ['🐟', '🐠'], ['🌲', '🌳'], ['🚗', '🚙'], ['🌙', '🌛'], ['🐌', '🐛'], ['🍊', '🍋'],
+  ['😀', '😃'], ['😄', '😁'], ['🙂', '🙃'], ['🕐', '🕑'], ['🐻', '🐨'], ['📕', '📙'], ['🐭', '🐹'], ['😺', '😸'], ['🌕', '🌝'], ['🐶', '🐕']
+];
+var FLIP_POOL = ['🐶', '🐱', '🐸', '🐵', '🦁', '🐧', '🐙', '🦋', '🍎', '🍉', '🍩', '🌈', '⭐', '🚀', '⚽', '🎈', '🎁', '🌻', '🍀', '🐳', '🦄', '🍓', '🎃', '⛄'];
+
+var MORE2 = {
+  /* 🕐 몇 시일까: 시계 바늘을 읽고 시각 고르기. 1~4번 정각·30분 → 5~10번 5분 단위 → 11번~ 1분 단위.
+     함정 보기 = 긴바늘·짧은바늘 바꿔 읽기 · 한 시간 차이 · 5분(1분) 차이 → 대충 보면 틀림 */
+  clock: { name: '몇 시일까', ico: '🕐', cat: '두뇌', how: '시계를 보고 몇 시 몇 분인지 골라! 짧은 바늘은 시, 긴 바늘은 분이야. 틀리면 -1점.',
+    mount: function (el, c) {
+      var qn = 0, face = h('div', { class: 'ck-face' });
+      var lab = function (hh, mm) { hh = ((hh - 1 + 12) % 12) + 1; mm = (mm + 60) % 60; return hh + '시' + (mm ? ' ' + mm + '분' : ''); };
+      quiz(el, c, function () {
+        qn++;
+        var hh = randInt(c, 1, 12), mm = qn <= 4 ? randInt(c, 0, 1) * 30 : qn <= 10 ? randInt(c, 0, 11) * 5 : randInt(c, 0, 59);
+        var right = lab(hh, mm), step = qn <= 10 ? 5 : 1, cand = [];
+        var swapH = mm === 0 ? 12 : Math.round(mm / 5) || 12, swapM = (hh % 12) * 5;
+        [lab(swapH, swapM), lab(hh + 1, mm), lab(hh - 1, mm), lab(hh, mm + (qn <= 4 ? 30 : step)), lab(hh, mm - step), lab(hh + 2, mm)].forEach(function (x) { if (x !== right && cand.indexOf(x) < 0) cand.push(x); });
+        var hr = ((hh % 12) + mm / 60) * 30, mn = mm * 6, ticks = '';
+        for (var k = 0; k < 60; k++) { var a = k * 6 * Math.PI / 180, big = k % 5 === 0; ticks += '<line x1="' + (50 + Math.sin(a) * (big ? 38 : 41)).toFixed(1) + '" y1="' + (50 - Math.cos(a) * (big ? 38 : 41)).toFixed(1) + '" x2="' + (50 + Math.sin(a) * 44).toFixed(1) + '" y2="' + (50 - Math.cos(a) * 44).toFixed(1) + '" stroke="#0b1440" stroke-width="' + (big ? 2 : 0.7) + '"/>'; }
+        for (k = 1; k <= 12; k++) { var b = k * 30 * Math.PI / 180; ticks += '<text x="' + (50 + Math.sin(b) * 31).toFixed(1) + '" y="' + (50 - Math.cos(b) * 31 + 3.6).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="900" fill="#0b1440">' + k + '</text>'; }
+        face.innerHTML = '<svg viewBox="0 0 100 100" aria-label="시계"><circle cx="50" cy="50" r="47" fill="#f5f7ff" stroke="#ffd23f" stroke-width="4"/>' + ticks +
+          '<line x1="50" y1="50" x2="50" y2="27" stroke="#0b1440" stroke-width="5" stroke-linecap="round" transform="rotate(' + hr.toFixed(1) + ' 50 50)"/>' +
+          '<line x1="50" y1="50" x2="50" y2="12" stroke="#ff5a5f" stroke-width="3" stroke-linecap="round" transform="rotate(' + mn + ' 50 50)"/><circle cx="50" cy="50" r="3.5" fill="#0b1440"/></svg>';
+        var ch = [{ label: right, ok: true }].concat(cand.slice(0, 3).map(function (x) { return { label: x, ok: false }; }));
+        return { sub: qn + '번 · 몇 시일까?', big: '', choices: shuffle(ch, c.rng) };
+      });
+      el.insertBefore(face, el.querySelector('.q-big'));
+      el.querySelector('.q-big').classList.add('ck-hide');
+    } },
+
+  /* 👤 그림자 맞히기: 까만 그림자만 보고 무엇인지 고르기. 1~5번은 다른 묶음 보기(쉬움) → 6번~ 같은 묶음(모양이 비슷) */
+  shadow: { name: '그림자 맞히기', ico: '👤', cat: '눈썰미', how: '까만 그림자를 보고 무엇인지 골라! 뒤로 갈수록 비슷한 모양끼리 나와. 틀리면 -1점.',
+    mount: function (el, c) {
+      var qn = 0;
+      quiz(el, c, function () {
+        qn++;
+        var g = randInt(c, 0, SHADOW_SETS.length - 1), set = SHADOW_SETS[g], ans = set[randInt(c, 0, set.length - 1)], wrong = [];
+        if (qn <= 5) {   // 다른 묶음에서 하나씩
+          var others = shuffle(SHADOW_SETS.map(function (_, k) { return k; }).filter(function (k) { return k !== g; }), c.rng).slice(0, 3);
+          others.forEach(function (k) { wrong.push(SHADOW_SETS[k][randInt(c, 0, 7)]); });
+        } else wrong = shuffle(set.filter(function (x) { return x !== ans; }), c.rng).slice(0, 3);
+        var ch = [{ label: ans, ok: true }].concat(wrong.map(function (x) { return { label: x, ok: false }; }));
+        return { sub: qn + '번 · 이 그림자는?', big: ans, choices: shuffle(ch, c.rng) };
+      });
+      el.querySelector('.q-big').classList.add('sh-big');
+      el.querySelector('.opts').classList.add('sh-opts');
+    } },
+
+  /* 🎯 딱 멈춰: 왔다 갔다 하는 바늘을 과녁에서 멈추기. 가운데 +3 · 과녁 안 +2 · 가까이 +1 · 빗나감 -1(0.9초 쉼).
+     판마다 빨라지고 과녁이 좁아짐(판 번호로). 한 판에 한 번만 누를 수 있어 두드리기가 안 통함 */
+  aim: { name: '딱 멈춰!', ico: '🎯', cat: '타이밍', how: '바늘이 왔다 갔다 해! 초록 과녁 한가운데에서 [멈춰!]를 눌러. 가운데일수록 점수가 크고, 빗나가면 -1점.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), bar = h('div', { class: 'am-bar' }), zone = h('i', { class: 'am-zone' }), core = h('i', { class: 'am-core' }), needle = h('i', { class: 'am-needle' });
+      var btn = h('button', { class: 'stop-btn am-btn', type: 'button' }, '멈춰!');
+      bar.append(zone, core, needle); el.append(info, bar, btn);
+      var round = 0, center = 0.5, half = 0.12, speed = 0.6, flip = 0, t0 = null, cur = 0, stopped = true, lastT = 0;
+      function next() {
+        round++;
+        center = 0.22 + c.rng() * 0.56; flip = c.rng() < 0.5 ? 0 : 1;
+        speed = Math.min(2.3, 0.55 + round * 0.14); half = Math.max(0.045, 0.13 - round * 0.008);
+        zone.style.left = ((center - half) * 100) + '%'; zone.style.width = (half * 200) + '%';
+        core.style.left = ((center - half * 0.3) * 100) + '%'; core.style.width = (half * 60) + '%';
+        bar.classList.remove('hit', 'miss');
+        info.textContent = round + '번째 · 과녁에서 멈춰!';
+        t0 = null; stopped = false;
+      }
+      c.loop(function (t) {
+        lastT = t;
+        if (stopped) return;
+        if (t0 == null) t0 = t;
+        var ph = ((t - t0) / 1000 * speed + flip) % 2;
+        cur = ph < 1 ? ph : 2 - ph;
+        needle.style.left = (cur * 100) + '%';
+      });
+      onTap(btn, function () {
+        if (stopped || c.dead) return;
+        stopped = true;
+        var d = Math.abs(cur - center), pts = d <= half * 0.3 ? 3 : d <= half ? 2 : d <= half * 2 ? 1 : -1;
+        c.add(pts);
+        bar.classList.add(pts > 0 ? 'hit' : 'miss');
+        info.textContent = pts === 3 ? '한가운데! +3' : pts === 2 ? '명중! +2' : pts === 1 ? '아깝다! +1' : '빗나갔어 -1';
+        c.later(next, pts > 0 ? 650 : 900);
+      });
+      next();
+    } },
+
+  /* 🔍 혼자 다른 그림: 비슷한 그림 가운데 하나만 다른 것 찾기. 3×3 → 4×4 → 5×5, 뒤로 갈수록 더 닮은 짝. 틀리면 0.8초 멈춤 */
+  oddpic: { name: '혼자 다른 그림', ico: '🔍', cat: '눈썰미', how: '똑같아 보이는 그림 가운데 혼자만 다른 그림을 찾아 눌러! 갈수록 칸이 많아지고 더 닮아져. 틀리면 잠깐 멈춰.',
+    mount: function (el, c) {
+      var level = 0, lock = false, info = h('div', { class: 'q-sub' }), grid = h('div', { class: 'grid op-grid' });
+      el.append(info, grid);
+      function next() {
+        level++;
+        var n = level <= 3 ? 3 : level <= 8 ? 4 : 5, pool = level <= 5 ? 8 : ODD_PAIRS.length;
+        var pr = ODD_PAIRS[randInt(c, 0, pool - 1)], swap = c.rng() < 0.5, odd = randInt(c, 0, n * n - 1);
+        var base = swap ? pr[1] : pr[0], other = swap ? pr[0] : pr[1];
+        grid.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)'; grid.dataset.n = n;
+        info.textContent = level + '번 · 혼자 다른 그림은?';
+        var cells = [];
+        for (var i = 0; i < n * n; i++) (function (i) {
+          var b = h('button', { class: 'cell op-cell', type: 'button', 'aria-label': '그림 칸' }, i === odd ? other : base);
+          onTap(b, function () {
+            if (lock || c.dead) return;
+            if (i === odd) { c.add(1); next(); }
+            else { lock = true; flash(b, 'bad'); grid.classList.add('miss'); c.later(function () { lock = false; grid.classList.remove('miss'); }, 800); }
+          });
+          cells.push(b);
+        })(i);
+        grid.replaceChildren.apply(grid, cells);
+      }
+      next();
+    } },
+
+  /* 🃏 짝 뒤집기: 4×4 카드 8쌍. 두 장을 뒤집어 같으면 +2, 다르면 0.7초 보여 준 뒤 덮음(그동안 못 누름). 다 찾으면 +4 보너스 + 새 판.
+     카드 놓는 자리는 판 번호 순서대로 c.rng → 모든 팀이 같은 배치 */
+  flip: { name: '짝 뒤집기', ico: '🃏', cat: '두뇌', how: '카드를 두 장씩 뒤집어 같은 그림 짝을 찾아! 짝이면 +2점, 다 찾으면 보너스 +4점. 틀리면 잠깐 보여 주고 덮어 — 어디 있었는지 기억해!',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), grid = h('div', { class: 'grid g4 fp-grid' }), board = 0, open = [], lock = false, left = 0;
+      el.append(info, grid);
+      function deal() {
+        board++; open = []; lock = false; left = 8;
+        var pick = shuffle(FLIP_POOL.slice(), c.rng).slice(0, 8), cards = shuffle(pick.concat(pick), c.rng);
+        info.textContent = board + '번째 판 · 짝을 찾아!';
+        grid.replaceChildren.apply(grid, cards.map(function (e) {
+          var b = h('button', { class: 'cell fp-card', type: 'button', 'aria-label': '카드' }, h('span', { class: 'fp-face' }, e));
+          b._e = e;
+          onTap(b, function () {
+            if (lock || c.dead || b.classList.contains('up')) return;
+            b.classList.add('up'); open.push(b);
+            if (open.length < 2) return;
+            var x = open[0], y = open[1]; open = [];
+            if (x._e === y._e) {
+              x.classList.add('got'); y.classList.add('got'); c.add(2); left--;
+              if (!left) { c.add(4); info.textContent = '다 찾았어! +4 · 새 판'; lock = true; c.later(deal, 900); }
+            } else {
+              lock = true; flash(x, 'bad', 500); flash(y, 'bad', 500);
+              c.later(function () { x.classList.remove('up'); y.classList.remove('up'); lock = false; }, 700);
+            }
+          });
+          return b;
+        }));
+      }
+      deal();
+    } },
+
+  /* 🧮 목표 수 만들기: 카드 가운데 두 수를 골라 목표 수 만들기. 1~5번 더하기 → 6~10번 곱하기 → 11번~ 더하기·빼기·곱하기 섞어서.
+     답이 되는 짝은 딱 하나만 나오게 고른다. 맞히면 +2, 틀리면 -1 + 0.7초 멈춤 */
+  target: { name: '목표 수 만들기', ico: '🧮', cat: '두뇌', how: '카드 두 장을 골라 목표 수를 만들어! 위에 나온 계산(더하기·빼기·곱하기)으로. 맞히면 +2점, 틀리면 -1점.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), goal = h('div', { class: 'q-big tg-goal' }), grid = h('div', { class: 'grid tg-grid' });
+      el.append(info, goal, grid);
+      var qn = 0, lock = false, sel = null, op = '+', T = 0;
+      var f = function (x, y) { return op === '+' ? x + y : op === '×' ? x * y : Math.abs(x - y); };
+      function next() {
+        qn++; sel = null; lock = false;
+        op = qn <= 5 ? '+' : qn <= 10 ? '×' : ['+', '−', '×'][qn % 3];
+        var n = qn <= 5 ? 6 : 8, mx = op === '×' ? 9 : op === '−' ? 30 : 20;
+        var a, b;
+        if (op === '+') { a = randInt(c, 2, 15); b = randInt(c, 2, 15); }
+        else if (op === '×') { a = randInt(c, 2, 9); b = randInt(c, 2, 9); }
+        else { a = randInt(c, 12, 30); b = randInt(c, 2, a - 3); }
+        if (a === b) b = b === 2 ? 3 : b - 1;   // 같은 수 두 장은 헷갈려서 피함
+        T = f(a, b);
+        var cand = [], cards = [a, b];
+        for (var k = 0; k < 30; k++) cand.push(randInt(c, op === '×' ? 2 : 1, mx));   // 늘 30번 뽑는다(팀마다 순서 같게)
+        for (k = 1; k <= mx; k++) cand.push(k);                                        // 모자라면 차례로 채움
+        cand.forEach(function (x) {
+          if (cards.length >= n || cards.indexOf(x) >= 0) return;
+          for (var j = 0; j < cards.length; j++) if (f(cards[j], x) === T) return;    // 다른 답 짝이 생기면 안 씀
+          cards.push(x);
+        });
+        info.textContent = qn + '번 · 두 수를 ' + (op === '+' ? '더해서' : op === '×' ? '곱해서' : '빼서') + ' 만들어!';
+        goal.textContent = (op === '+' ? '□ + □' : op === '×' ? '□ × □' : '□ − □') + ' = ' + T;
+        grid.style.gridTemplateColumns = 'repeat(' + (n === 6 ? 3 : 4) + ', 1fr)';
+        grid.replaceChildren.apply(grid, shuffle(cards, c.rng).map(function (v) {
+          var btn = h('button', { class: 'cell tg-card', type: 'button' }, String(v));
+          btn._v = v;
+          onTap(btn, function () {
+            if (lock || c.dead) return;
+            if (!sel) { sel = btn; btn.classList.add('sel'); return; }
+            if (sel === btn) { btn.classList.remove('sel'); sel = null; return; }
+            var x = sel, ok = f(x._v, v) === T;
+            if (ok) { btn.classList.add('good'); x.classList.add('good'); c.add(2); lock = true; c.later(next, 450); }
+            else { c.add(-1); lock = true; flash(btn, 'bad', 500); flash(x, 'bad', 500); grid.classList.add('miss');
+              c.later(function () { x.classList.remove('sel'); sel = null; lock = false; grid.classList.remove('miss'); }, 700); }
+          });
+          return btn;
+        }));
+      }
+      next();
+    } },
+
+  /* 📏 어림 왕: 두 그림 가운데 더 긴 선 · 더 큰 각 · 더 큰 가운데 원 고르기(문제 번호로 차례대로). 뒤로 갈수록 차이가 작아짐.
+     눈속임: 선은 기울기가 다르고, 각은 팔 길이가 다르고, 원은 둘레 원 크기가 다름(에빙하우스 착시). 틀리면 -1 + 값 보여 주고 0.9초 */
+  guess: { name: '어림 왕', ico: '📏', cat: '눈썰미', how: '두 그림 가운데 더 긴 선, 더 큰 각, 더 큰 가운데 원을 골라! 눈속임이 숨어 있어. 틀리면 -1점.',
+    mount: function (el, c) {
+      var info = h('div', { class: 'q-sub' }), row = h('div', { class: 'gs-row' });
+      el.append(info, row);
+      var qn = 0, lock = false;
+      var NAMES = ['더 긴 선은?', '더 큰 각은?', '가운데 원이 더 큰 쪽은?'];
+      function pic(kind, v, extra, rot) {
+        if (kind === 0) { var L = v / 2, r = rot * Math.PI / 180; return '<line x1="' + (50 - Math.cos(r) * L).toFixed(1) + '" y1="' + (50 - Math.sin(r) * L).toFixed(1) + '" x2="' + (50 + Math.cos(r) * L).toFixed(1) + '" y2="' + (50 + Math.sin(r) * L).toFixed(1) + '" stroke="#0b1440" stroke-width="4" stroke-linecap="round"/>'; }
+        if (kind === 1) {
+          var a0 = rot * Math.PI / 180, a1 = (rot - v) * Math.PI / 180, cx = 50 - Math.cos((a0 + a1) / 2) * 14, cy = 62;
+          return '<path d="M' + (cx + Math.cos(a0) * extra[0]).toFixed(1) + ' ' + (cy + Math.sin(a0) * extra[0]).toFixed(1) + ' L' + cx.toFixed(1) + ' ' + cy + ' L' + (cx + Math.cos(a1) * extra[1]).toFixed(1) + ' ' + (cy + Math.sin(a1) * extra[1]).toFixed(1) + '" fill="none" stroke="#0b1440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="' + cx.toFixed(1) + '" cy="' + cy + '" r="3" fill="#ff5a5f"/>';
+        }
+        var s = '<circle cx="50" cy="50" r="' + v.toFixed(1) + '" fill="#ff5a5f"/>', R = extra ? 11 : 4, D = v + R + (extra ? 6 : 5);
+        for (var k = 0; k < 6; k++) { var t = (k * 60 + rot) * Math.PI / 180; s += '<circle cx="' + (50 + Math.cos(t) * D).toFixed(1) + '" cy="' + (50 + Math.sin(t) * D).toFixed(1) + '" r="' + R + '" fill="#8a95c7"/>'; }
+        return s;
+      }
+      function next() {
+        qn++; lock = false;
+        var kind = (qn - 1) % 3, diff = Math.max(0.05, 0.32 - qn * 0.02), big = c.rng() < 0.5 ? 0 : 1;   // big: 정답 쪽(0 왼쪽 · 1 오른쪽)
+        var r1 = c.rng(), r2 = c.rng(), r3 = c.rng(), base, vals, ex, rots;
+        if (kind === 0) { base = 46 + r1 * 16; vals = [base, base]; vals[big] = base * (1 + diff); rots = [r2 < 0.5 ? 0 : 90, Math.round(-50 + r3 * 100)]; ex = [null, null]; }
+        else if (kind === 1) { base = 35 + r1 * 55; vals = [base, base]; vals[big] = base * (1 + diff); rots = [-10 - r2 * 20, -10 - r3 * 20]; ex = big ? [[40, 40], [24, 26]] : [[24, 26], [40, 40]]; }
+        else { base = 10 + r1 * 4; vals = [base, base]; vals[big] = base * (1 + diff * 0.8); rots = [r2 * 60, r3 * 60]; ex = big ? [false, true] : [true, false]; }   // 큰 원 쪽을 큰 원들이 둘러쌈(작아 보이게)
+        info.textContent = qn + '번 · ' + NAMES[kind];
+        row.replaceChildren.apply(row, [0, 1].map(function (side) {
+          var b = h('button', { class: 'gs-card', type: 'button', 'aria-label': side ? '오른쪽' : '왼쪽' });
+          b.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true">' + pic(kind, vals[side], ex[side], rots[side]) + '</svg><b class="gs-val"></b>';
+          b._ok = side === big;
+          onTap(b, function () {
+            if (lock || c.dead) return;
+            lock = true;
+            if (b._ok) { c.add(1); b.classList.add('good'); c.later(next, 350); return; }
+            c.add(-1); b.classList.add('bad');
+            Array.prototype.forEach.call(row.children, function (x, k) {
+              x.querySelector('.gs-val').textContent = kind === 1 ? Math.round(vals[k]) + '°' : kind === 0 ? (vals[k] / 10).toFixed(1) + 'cm' : '지름 ' + (vals[k] * 2 / 10).toFixed(1) + 'cm';
+              if (x._ok) x.classList.add('good');
+            });
+            c.later(next, 1100);
+          });
+          return b;
+        }));
+      }
+      next();
+    } }
+};
+Object.keys(MORE2).forEach(function (k) { GAMES[k] = MORE2[k]; });
+GAME_ORDER = GAME_ORDER.concat(['clock', 'shadow', 'aim', 'oddpic', 'flip', 'target', 'guess']);
