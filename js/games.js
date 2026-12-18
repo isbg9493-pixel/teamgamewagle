@@ -1048,7 +1048,9 @@ var NEW_GAMES = {
       fresh();
     } },
 
-  /* 🥤 야바위 컵: 공이 든 컵을 보고, 섞인 뒤 그 컵을 고른다. 판마다 섞는 횟수가 늘고 빨라진다. 맞히면 섞은 횟수만큼(3~8점), 틀리면 -2 */
+  /* 🥤 야바위 컵: 공이 든 컵을 보고, 섞인 뒤 그 컵을 고른다. 판마다 섞는 횟수가 늘고 빨라진다. 맞히면 섞은 횟수만큼(3~8점), 틀리면 -2
+     2026-12-18 "겹칠 때 구분이 안 돼요" → 맞바꾸는 두 컵이 일직선으로 겹쳐 지나가지 않게: 한 컵은 위로 크게 돌아 앞으로(밝게),
+     다른 컵은 아래로 작게 돌아 뒤로(어둡게) 지나간다(호를 그림). 속도도 느리게(가장 빨라도 0.28초, 예전 0.17초), 처음 공 보여 주기 1.3초 */
   cups: { name: '야바위 컵', ico: '🥤', cat: '눈썰미', how: '공이 든 컵을 잘 봐! 컵이 섞인 뒤 공이 있는 컵을 눌러. 맞히면 섞은 만큼 점수, 틀리면 -2점.',
     mount: function (el, c) {
       var info = h('div', { class: 'q-sub' }, '공이 어디 있는지 잘 봐!');
@@ -1058,24 +1060,37 @@ var NEW_GAMES = {
         cups.push(cup); table.appendChild(cup);
       }
       el.append(info, table);
-      function place(ms) { cups.forEach(function (cup, k) { cup.style.transition = 'transform ' + ms + 'ms ease-in-out'; cup.style.transform = 'translateX(' + ((slot[k] - 1) * 112) + '%)'; }); }
+      var X = function (sl) { return ((sl - 1) * 112) + '%'; };
+      function place(ms) { cups.forEach(function (cup, k) { cup.style.transition = 'transform ' + ms + 'ms ease-in-out'; cup.style.transform = 'translateX(' + X(slot[k]) + ')'; }); }
+      // 컵 하나를 자리 from → to 로 호를 그리며 옮긴다. front 면 위로·크게·앞으로, 아니면 아래로·작게·뒤로(어둡게)
+      function arc(cup, from, to, ms, front) {
+        var end = 'translateX(' + X(to) + ')';
+        cup.style.transition = 'none'; cup.style.transform = end;
+        if (!cup.animate) return;   // 아주 옛 기기·시험 환경: 그냥 자리만 옮김
+        var dy = front ? '-46%' : '18%', sc = front ? 1.1 : 0.86, mid = 'translateX(calc((' + X(from) + ' + ' + X(to) + ') / 2)) translateY(' + dy + ') scale(' + sc + ')';
+        cup.style.zIndex = front ? 3 : 1;
+        cup.animate([{ transform: 'translateX(' + X(from) + ')', filter: 'brightness(1)' },
+          { transform: mid, filter: front ? 'brightness(1.12)' : 'brightness(.72)', offset: 0.5 },
+          { transform: end, filter: 'brightness(1)' }], { duration: ms, easing: 'ease-in-out' });
+      }
       function show(k, on) { cups[k].classList.toggle('lift', on); cups[k].classList.toggle('has', on && k === ball); }
       function play() {
         round++; busy = true;
-        var swaps = Math.min(8, 2 + round), ms = Math.max(170, 430 - round * 32);   // 판 번호로 정한 난이도
+        var swaps = Math.min(8, 2 + round), ms = Math.max(280, 540 - round * 32);   // 판 번호로 정한 난이도
         ball = Math.floor(c.rng() * 3);
         var plan = [];
         for (var j = 0; j < swaps; j++) plan.push(Math.floor(c.rng() * 3));   // 0: 왼·가운데, 1: 가운데·오른, 2: 왼·오른 — 판마다 난수 1 + 섞는 횟수
         cups.forEach(function (cup, k) { cup.className = 'cu-cup'; });
         info.textContent = round + '번째 판 · ' + swaps + '번 섞어!';
         show(ball, true);
-        c.later(function () { show(ball, false); }, 900);
-        var t = 1250;
+        c.later(function () { show(ball, false); }, 1300);
+        var t = 1700;
         plan.forEach(function (pk) {
           c.later(function () {
             var a = pk === 0 ? 0 : pk === 1 ? 1 : 0, b = pk === 0 ? 1 : 2;   // 자리 a 와 b 에 있는 컵을 맞바꾼다
-            var ka = slot.indexOf(a), kb = slot.indexOf(b); slot[ka] = b; slot[kb] = a; place(ms);
-          }, t); t += ms + 40;
+            var ka = slot.indexOf(a), kb = slot.indexOf(b); slot[ka] = b; slot[kb] = a;
+            arc(cups[ka], a, b, ms, true); arc(cups[kb], b, a, ms, false);   // 위·아래로 갈라져 지나가서 겹치지 않음
+          }, t); t += ms + 90;
         });
         c.later(function () { busy = false; info.textContent = '공은 어디에? 컵을 눌러!'; table.classList.add('ask'); }, t + 60);
         return swaps;
