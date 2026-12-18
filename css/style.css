@@ -504,12 +504,13 @@ body.s3d #app { position: relative; z-index: 2; }
 body.s3d .bunting { display: none; }   /* 만국기는 3D 운동장에 걸려 있다 */
 body.s3d .h-head { text-shadow: 0 2px 0 rgba(0,0,0,.45); }
 body.s3d .card { background: rgba(14, 24, 80, .88); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-body.s3d .h-main { overflow: hidden; }
-/* 📱 아이패드 같은 터치 화면(2026-12-14): 3D 무대에서 h-main 을 숨겨 두면 내용이 화면보다 길 때 아래로 밀 수가 없었다.
-   터치 기기에서만 밀 수 있게 한다 — 마우스 PC 화면은 그대로(넘치지 않으면 어차피 스크롤바도 안 생김). */
-@media (any-pointer: coarse) {
-  body.s3d .h-main { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-}
+/* 3D 무대에서도 내용이 화면보다 길면 아래로 밀 수 있게 — 터치·마우스 PC 모두 (2026-12-18: 2026-12-14 에는 터치 기기에만 풀어서
+   PC 첫 화면(게임방 만들기)이 작은 노트북·창에서 아래가 잘린 채 휠로도 안 내려갔다). 넘치지 않으면 스크롤바는 생기지 않고,
+   생겨도 3D 운동장을 가리지 않게 얇고 투명하게. */
+body.s3d .h-main { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+body.s3d .h-main::-webkit-scrollbar { width: 8px; }
+body.s3d .h-main::-webkit-scrollbar-thumb { background: rgba(255,255,255,.35); border-radius: 8px; }
+body.s3d .h-main::-webkit-scrollbar-track { background: transparent; }
 /* 이름표: 캐릭터 머리 위 (팀 색 알약 + 점수) */
 .s3-tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap; font-weight: 900; will-change: transform; }
 .s3-tag b { background: var(--c); color: var(--ink); border-radius: 999px; padding: .1em .7em; font-size: clamp(13px, 1.15vw, 22px); box-shadow: 0 3px 0 rgba(0,0,0,.4); max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
