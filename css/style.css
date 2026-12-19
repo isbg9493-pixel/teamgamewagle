@@ -716,3 +716,22 @@ body.s3d-tight .s3-tag em { font-size: clamp(13px, 1.2vw, 22px); }
 .gs-card.good { box-shadow: 0 0 0 5px var(--mint), 0 5px 0 rgba(0,0,0,.35); }
 .gs-card.bad { box-shadow: 0 0 0 5px var(--flag), 0 5px 0 rgba(0,0,0,.35); animation: shake .25s; }
 .gs-val { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-weight: 900; color: var(--ink); font-size: 16px; }
+
+/* 🏆 3D 게임 중 실시간 순위판 (왼쪽 위, 2026-12-19 — 문제 이어달리기와 같은 모양, 밤 운동장 색) */
+.rankbox { position: fixed; left: 16px; top: 96px; z-index: 5; width: clamp(220px, 17vw, 320px); background: rgba(14, 24, 80, .9); border: 3px solid rgba(245, 247, 255, .85); border-radius: 18px; box-shadow: 0 6px 0 rgba(0, 0, 0, .35); overflow: hidden; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.rk-h { font-family: var(--display); font-size: 1.15rem; padding: 5px 12px 0; height: 32px; color: var(--sun); }
+.rk-row { position: absolute; left: 6px; right: 6px; top: 34px; height: 42px; display: grid; grid-template-columns: 34px 1fr auto; grid-template-rows: 26px 9px; column-gap: 8px; align-items: center; padding: 3px 10px 3px 4px; border-radius: 12px; background: rgba(255, 255, 255, .08); border-left: 9px solid var(--c); transition: transform .6s cubic-bezier(.3, 1.4, .5, 1); }
+.rk-row i { grid-column: 1; grid-row: 1 / 3; font-style: normal; font-family: var(--display); font-size: 1.2rem; text-align: center; width: 30px; height: 30px; line-height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .14); }
+.rk-row b { grid-column: 2; grid-row: 1; font-family: var(--display); font-weight: 400; font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-row em { grid-column: 3; grid-row: 1; font-style: normal; font-family: var(--display); font-size: 1.25rem; }
+.rk-bar { grid-column: 2 / 4; grid-row: 2; height: 9px; border-radius: 99px; background: rgba(0, 0, 0, .35); box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, .4); overflow: hidden; }
+.rk-bar span { position: relative; display: block; height: 100%; min-width: 9px; border-radius: 99px; transition: width .7s cubic-bezier(.3, 1.3, .5, 1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), repeating-linear-gradient(-45deg, rgba(255, 255, 255, .28) 0 5px, rgba(255, 255, 255, 0) 5px 10px), linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
+  background-size: 100% 100%, 28px 100%, 100% 100%; animation: rkFlow 1.2s linear infinite; }
+.rk-bar span::after { content: ""; position: absolute; right: 1px; top: 50%; width: 7px; height: 7px; transform: translateY(-50%); border-radius: 50%; background: #fff; box-shadow: 0 0 6px 2px rgba(255, 255, 255, .9); }
+@keyframes rkFlow { to { background-position: 0 0, 28px 0, 0 0; } }
+.rk-row.first { background: rgba(255, 210, 63, .22); }
+.rk-row.first i { background: var(--sun); color: var(--ink); }
+.rk-row.first .rk-bar span { box-shadow: 0 0 8px rgba(255, 190, 30, .8); }
+.rk-row.up { animation: rkUp .9s; }
+@keyframes rkUp { 0% { box-shadow: 0 0 0 0 rgba(255, 210, 63, .9); background: rgba(255, 210, 63, .45); } 100% { box-shadow: 0 0 0 10px rgba(255, 210, 63, 0); } }

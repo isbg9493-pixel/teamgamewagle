@@ -208,7 +208,7 @@ function rowSpot(k, n, z0, spread) {
 }
 
 /* ---------- 화면별 ---------- */
-Stage3D.idle = function (hide) {   // hide=true: 캐릭터를 아예 숨김(개인전 21명~ 은 3D 캐릭터 없이 순위표로 그리므로 앞 화면의 캐릭터가 남지 않게)
+Stage3D.idle = function (hide) { S.racing = false;   // hide=true: 캐릭터를 아예 숨김(개인전 21명~ 은 3D 캐릭터 없이 순위표로 그리므로 앞 화면의 캐릭터가 남지 않게)
   S.mode = 'idle'; hideSteps(); document.body.classList.remove('s3d-many', 's3d-crew');
   S.chars.forEach((c) => { c.root.visible = !hide; });
   S.chars.forEach((c) => { c.tagOn = false; c.tz = BACK_Z; c.tdim = 0.6; c.anim = 'idle'; c.step = -1; c.ty = 0; });
@@ -216,7 +216,7 @@ Stage3D.idle = function (hide) {   // hide=true: 캐릭터를 아예 숨김(개�
 };
 /** 대기실: 앞줄에 서서, 들어온 팀은 손을 흔들고 아직인 팀은 어둡게 졸고 있다 */
 /* subs(선택) = 칸마다 딸린 이름표 [[{n, on}…]…] — 팀원 모두 접속 방식에서 팀 번호판 아래에 들어온 팀원 이름을 작게 */
-Stage3D.lobby = function (names, seats, totals, showPts, subs) {
+Stage3D.lobby = function (names, seats, totals, showPts, subs) { S.racing = false;
   ensure(names); const n = S.n, enter = S.mode !== 'lobby'; S.mode = 'lobby'; hideSteps();
   const many = n > 11;
   S.chars.forEach((c, i) => {
@@ -238,7 +238,7 @@ Stage3D.lobby = function (names, seats, totals, showPts, subs) {
   else setCam([0, 3.0, 4.2 + 12.8 * 1.15 * a], [0, 3.0, 4.2], [0, 0.085]);   // 수평으로 봐서 캐릭터 전신이 화면 아래 띠에 (위는 QR·게임 고르기 카드 자리)
 };
 /** 출발선에서 몸 풀기 (3·2·1 카운트다운 동안) */
-Stage3D.ready = function (names) {
+Stage3D.ready = function (names) { S.racing = false;
   ensure(names); S.mode = 'ready'; hideSteps(); document.body.classList.remove('s3d-many', 's3d-crew');
   { const f = Math.max(1, (S.n * S.laneW + 1) / 12.4) * Math.max(1, 1.78 / camera.aspect); setCam([0, 3.4 * f, START_Z + 11 * f], [0, 3.4 * f, START_Z], [0, -0.075]); }   // 출발선 앞에서 낮게 — 캐릭터가 카운트다운 숫자 아래에 보이게
   S.chars.forEach((c, i) => { lane(c, i); c.tz = START_Z; c.anim = 'ready'; c.tdim = 0; c.tyaw = 0; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(names[i]) + '</b>'); });
@@ -247,22 +247,45 @@ function lane(c, i) { c.tx = (i - (S.n - 1) / 2) * S.laneW; c.ty = 0; c.step = -
 function raceCam() { const f = Math.max(1, (S.n * S.laneW) / 15.5) * Math.max(1, 1.78 / camera.aspect); setCam([0, 12.6 * f, 14.2 * f + 1.5], [0, 0.3, -6.2], [0, -0.03]); }   // 긴 트랙이 출발선부터 결승선까지 한 화면에 — 더 높이에서 멀리 내려다봄
 /** 달리기: 값이 클수록 결승선(카메라 쪽)에 가깝다. live = 게임 중(계속 달림), 아니면 전체 순위(도착하면 멈춤) */
 Stage3D.race = function (names, values, live) {
-  ensure(names); S.mode = live ? 'race' : 'rank'; hideSteps(); raceCam(); document.body.classList.remove('s3d-many', 's3d-crew');
+  ensure(names); S.mode = live ? 'race' : 'rank'; hideSteps(); raceCam();
+  if (!live) S.racing = false; document.body.classList.remove('s3d-many', 's3d-crew');
   const v = values.map((x) => x || 0), max = Math.max(1, ...v), order = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
   const pos = {}; order.forEach((p, k) => (pos[p[1]] = k));
   S.chars.forEach((c, i) => {
     lane(c, i);
     const k = pos[i], lead = k === 0 && v[i] > 0;
     c.tz = lerp(START_Z, FINISH_Z, v[i] / (max * (live ? 1.07 : 1)));
-    c.anim = live ? 'run' : (lead ? 'cheer' : 'idle'); c.walkAnim = 'run'; c.tdim = 0; c.tyaw = 0; c.tagOn = true;
+    c.anim = live ? 'run' : (lead ? 'cheer' : 'jog');   // 전체 순위에서도 가만히 있지 않고 제자리 뛰기 c.walkAnim = 'run'; c.tdim = 0; c.tyaw = 0; c.tagOn = true;
     c.speed = live ? 0.85 + (v[i] > (c.lastV || 0) ? 0.5 : 0) : 1; if (v[i] > (c.lastV || 0)) c.boost = 1; c.lastV = v[i];
     c.crown.visible = lead; setFace(c, lead ? 'happy' : 'normal');
     const medal = v[i] > 0 ? (k === 0 ? '👑 ' : k === 1 ? '🥈 ' : k === 2 ? '🥉 ' : '') : '';
     setTag(c, '<b>' + medal + esc(names[i]) + '</b><i>' + v[i] + '</i>', lead ? 'lead' : '');
   });
+  if (live) { S.wide = { p: S.cam.tp.slice(), l: S.cam.tl.slice(), s: S.tshift.slice() }; direct(v); }
 };
+
+/* ---------- 🎥 중계 감독 (2026-12-19, 문제 이어달리기에서 가져옴): 게임 중 구도를 돌려 가며 박진감 있게 ----------
+   wide(트랙 전체) → chase(무리 바로 앞에서 마주 보며 뒤로 물러남) → hero(1등 얼굴 가까이) → low(결승선 땅바닥에서 올려다봄) …
+   1등이 바뀌면 그 팀에 붙는다('역전!' 글자·소리는 host.js 가 원래 띄움). 전체 순위·다른 화면에서는 예전 고정 구도. */
+const ROT = [['wide', 4.5], ['chase', 6.5], ['hero', 4], ['low', 4.5], ['chase', 6], ['wide', 4]];
+function direct(v) {
+  const D = S.dir || (S.dir = { k: 0, shot: 'wide', until: S.t + 4.5, focus: 0, lead: -1, cool: 0 });
+  if (S.racing !== true) { S.racing = true; D.k = 0; D.shot = 'wide'; D.until = S.t + 4.5; D.lead = -1; }
+  let lead = -1, best = 0; v.forEach((x, i) => { if (x > best) { best = x; lead = i; } });
+  if (lead >= 0 && D.lead >= 0 && lead !== D.lead && S.t > D.cool) { D.shot = 'hero'; D.focus = lead; D.until = S.t + 3.2; D.cool = S.t + 5.7; }
+  if (lead >= 0) D.lead = lead;
+}
+function aim() {
+  const D = S.dir, W0 = S.wide; if (!D || !W0) return null;
+  if (S.t > D.until) { D.k = (D.k + 1) % ROT.length; D.shot = ROT[D.k][0]; D.until = S.t + ROT[D.k][1]; if (D.shot === 'hero') D.focus = Math.max(0, D.lead); }
+  if (D.shot === 'wide' || !S.chars.length) return W0;
+  const zs = S.chars.map((c) => c.z), mz = zs.reduce((a, b) => a + b, 0) / zs.length, front = Math.max(...zs), Wd = S.n * S.laneW + 2;
+  if (D.shot === 'chase') { const d = Math.max(11, Wd * 1.05 / Math.max(0.7, camera.aspect / 1.78)); return { p: [0, 4.2, front + d], l: [0, 0.9, mz - 1.5], s: [0, 0] }; }
+  if (D.shot === 'hero') { const c = S.chars[Math.min(D.focus, S.chars.length - 1)], side = c.x < 0 ? 1 : -1; return { p: [c.x + side * 2.4, 2.5, c.z + 5.6], l: [c.x - side * 0.4, 1.1, c.z - 0.6], s: [0, 0] }; }
+  return { p: [0, 0.55, FINISH_Z + 3.5 + Wd * 0.25], l: [0, 2.2, START_Z + 2], s: [0, 0] };   // low: 결승선 너머 땅에서 달려오는 무리를 올려다봄
+}
 /** 시상대: top = [{t, r, s, p}] (1~3등), rest = 나머지. 3등 → 2등 → 1등 차례로 단이 솟는다 */
-Stage3D.podium = function (names, top, rest) {
+Stage3D.podium = function (names, top, rest) { S.racing = false;
   ensure(names); S.mode = 'podium'; const n = S.n; document.body.classList.remove('s3d-many', 's3d-crew');
   S.steps.forEach((s) => { s.th = 0; s.delay = 0; s.m.position.z = 0; });
   const used = {};
@@ -282,7 +305,7 @@ Stage3D.podium = function (names, top, rest) {
   setCam([0, 3.2, 13.4 * wide * (rest.length > 6 ? 1.1 : 1.04)], [0, 1.9, 0], [0, rest.length > 6 ? -0.11 : -0.05]);   // 무대를 위로 올려 아래 줄·단추에 단이 가리지 않게 — 너무 올리면 1등 이름표가 화면 위에서 잘린다
 };
 /** 최종 발표: 처음엔 모두 어둡게 뒤에 서 있고, finalReveal 로 한 팀씩 불이 켜진다 */
-Stage3D.final = function (names, order) {
+Stage3D.final = function (names, order) { S.racing = false;
   ensure(names); S.mode = 'final'; document.body.classList.remove('s3d-many', 's3d-crew'); S.final = { order, shown: {}, rest: 0 }; hideSteps(); S.steps.forEach((s) => { s.h = 0; s.m.position.z = 1.6; });   // 시상대는 뒷줄 앞에
   const n = S.n;
   S.chars.forEach((c, i) => {
@@ -324,6 +347,7 @@ function pose(c, t, dt) {
   else if (a === 'wave') { bob = ab(s(t * 2.6 + ph)) * 0.04; zR = 2.45 + s(t * 9 + ph) * 0.32; aL = s(t * 1.6 + ph) * 0.08; hz = s(t * 2 + ph) * 0.07; }
   else if (a === 'clap') { const w = t * 9 + ph, k = s(w) * 0.5 + 0.5; aL = aR = -1.3; zL = 0.05 + k * 0.42; zR = -zL; bob = ab(s(w / 2)) * 0.03; }
   else if (a === 'sleep') { hx = 0.3 + s(t * 1.1 + ph) * 0.03; hz = 0.1; sq = 0.96; }
+  else if (a === 'jog') { const w = t * 9 + ph; lL = s(w) * 0.55; lR = -lL; aL = -lL * 0.8 - 0.3; aR = lL * 0.8 - 0.3; zL = -0.2; zR = 0.2; bob = ab(Math.cos(w)) * 0.11; lean = 0.08; hz = s(w * 0.5) * 0.06; }
   else if (a === 'ready') { const w = t * 5.5 + ph; bob = ab(s(w)) * 0.07; aL = s(w) * 0.55; aR = -aL; lL = s(w) * 0.25; lR = -lL; }
   else { bob = s(t * 2 + ph) * 0.012; aL = s(t * 1.5 + ph) * 0.06; aR = -aL; hz = s(t * 0.9 + ph) * 0.05; }
   if (c.hop > 0) { c.hop = Math.max(0, c.hop - dt * 1.9); bob += s((1 - c.hop) * Math.PI) * 0.55; }
@@ -353,7 +377,9 @@ function frame() {
     if (Math.abs(c.dim - c.tdim) > 0.004) { c.dim = lerp(c.dim, c.tdim, k); c.mats.forEach((m) => m.color.copy(m.userData.base).lerp(night, c.dim)); }
   });
   // 카메라
-  const C = S.cam; for (let i = 0; i < 3; i++) { C.p[i] = lerp(C.p[i], C.tp[i], k * 0.55); C.l[i] = lerp(C.l[i], C.tl[i], k * 0.55); }
+  if (S.mode === 'race' && S.racing) { const A = aim(); if (A) { S.cam.tp = A.p; S.cam.tl = A.l; S.tshift = A.s; } }
+  const C = S.cam, kc = S.mode === 'race' ? k * 0.38 : k * 0.55;   // 게임 중에는 중계 카메라처럼 천천히 미끄러짐
+  for (let i = 0; i < 3; i++) { C.p[i] = lerp(C.p[i], C.tp[i], kc); C.l[i] = lerp(C.l[i], C.tl[i], kc); }
   S.shift[0] = lerp(S.shift[0], S.tshift[0], k * 0.55); S.shift[1] = lerp(S.shift[1], S.tshift[1], k * 0.55);
   const sway = S.mode === 'idle' ? Math.sin(t * 0.25) * 2.5 : Math.sin(t * 0.4) * 0.12;
   camera.position.set(C.p[0] + sway, C.p[1], C.p[2]); camera.lookAt(C.l[0], C.l[1], C.l[2]);
@@ -376,7 +402,7 @@ function placeTags(W, Hh) {
     if (!c.tagOn) { if (c.tag.style.display !== 'none') c.tag.style.display = 'none'; return; }
     if (c.foot) V.a.set(c.x, c.y - 0.03, c.z + 0.42 * c.sc).project(camera);
     else V.a.set(c.x, c.y + (1.78 + c.rig.position.y * 0.5 + (c.crown.visible ? 0.22 : 0)) * c.sc, c.z).project(camera);
-    if (V.a.z > 1) { c.tag.style.display = 'none'; return; }
+    if (V.a.z > 1 || (!still && (Math.abs(V.a.x) > 1.04 || Math.abs(V.a.y) > 1.04))) { c.tag.style.display = 'none'; return; }   // 가까이 잡은 구도에서 화면 밖 이름표는 숨김
     if (c.tag.style.display === 'none') c.tag.style.display = '';
     if (!c.tagW) { c.tag.style.setProperty('--lift', '0px'); c.tagW = c.tag.offsetWidth || 1; c.tagH = c.tag.offsetHeight || 1; c.lift = -1; }   // 글이 바뀐 뒤 한 번만 잰다
     c.sx = (V.a.x * 0.5 + 0.5) * W; c.sy = (-V.a.y * 0.5 + 0.5) * Hh + (c.foot ? 5 : 0);

@@ -619,10 +619,34 @@ function makeBars(names, opt) {
     return row;
   }));
   box.appendChild(flipEl);
+  /* 🏆 3D 실시간 순위판(왼쪽 위, 2026-12-19): 카메라가 한 팀을 가까이 잡아도 판세가 보이게 — 점수 순으로 줄이 미끄러지며 바뀐다 */
+  var rk = null, rkRows = [], rkPrev = [], RKN = Math.min(n, 10);
+  if (use3d && opt && opt.live) {
+    rk = h('div', { class: 'rankbox' }, h('div', { class: 'rk-h' }, '🏆 지금 순위'));
+    names.forEach(function (nm, i) {
+      var row = h('div', { class: 'rk-row', style: '--c:' + teamColor(i, n) }, h('i'), h('b', null, nm), h('span', { class: 'rk-bar' }, h('span')), h('em', null, '0'));
+      rkRows.push(row); rk.appendChild(row);
+    });
+    rk.style.height = (RKN * 46 + 38) + 'px';
+    box.appendChild(rk);
+  }
+  function drawRank(sorted) {
+    var top = Math.max(1, sorted.length ? sorted[0][0] : 1);
+    sorted.forEach(function (pair, r) {
+      var row = rkRows[pair[1]], c = row.children;
+      row.style.display = r < RKN ? '' : 'none';
+      c[0].textContent = r + 1; c[3].textContent = pair[0];
+      c[2].firstChild.style.width = Math.round(pair[0] / top * 100) + '%';
+      row.style.transform = 'translateY(' + (r * 46) + 'px)';
+      if (rkPrev[pair[1]] != null && r < rkPrev[pair[1]]) { row.classList.remove('up'); void row.offsetWidth; row.classList.add('up'); }
+      row.classList.toggle('first', r === 0 && pair[0] > 0);
+      rkPrev[pair[1]] = r;
+    });
+  }
   return { el: box, set: function (values) {
     var max = Math.max.apply(null, [1].concat(values.map(function (v) { return v || 0; })));
     var sorted = values.map(function (v, i) { return [v || 0, i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
-    if (use3d && S3()) S3().race(names, values, !!(opt && opt.live));
+    if (use3d && S3()) { S3().race(names, values, !!(opt && opt.live)); if (rk) drawRank(sorted); }
     else sorted.forEach(function (pair, pos) {
         var r = rows[pair[1]];
         r.row.style.display = pos < per ? '' : 'none';
