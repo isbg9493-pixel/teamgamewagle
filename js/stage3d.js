@@ -91,18 +91,64 @@ function buildWorld() {
     S.steps.push({ m, x: d[0], full: d[1], h: 0, th: 0 });
   });
 }
-/** 달리기 트랙: 팀 수가 바뀌면 다시 만든다 (레인 선·출발선·결승선 체크무늬) */
+const OV = { SLN: 16, R0: 4.6, LW: 1.4, zc: -8 };   // 와글와글: 팀 수에 따라 레인 폭·가운데를 정함(관중석 담 z=-21.4 안쪽에 들어가게)
+/* ---------- 🏟️ 타원(원형) 트랙 공용 (2026-12-20, 이어달리기·와글와글·개표 같은 모양) ----------
+   위에서 보면 경기장 트랙: 앞 직선(카메라 쪽) 가운데가 출발·도착선, 오른쪽(+x)으로 달려 반대쪽으로 돌아 한 바퀴.
+   OV = {SLN 직선 길이, R0 가장 안쪽 반지름, LW 레인 폭, zc 타원 가운데 z} — 앱마다 정함. 1번이 가장 안쪽 레인 */
+function ovalAt(r, p) {   // 반지름 r 길 위 p(0~1) 자리 → {x, z(가운데 기준), hx, hz(진행 방향), curve}
+  const SLN = OV.SLN, P = 2 * SLN + 2 * Math.PI * r, h = SLN / 2;
+  let d = ((p % 1) + 1) % 1 * P;
+  if (p >= 1) d = P;
+  if (d <= h) return { x: d, z: r, hx: 1, hz: 0, curve: 0 };
+  d -= h; if (d <= Math.PI * r) { const a = d / r; return { x: h + r * Math.sin(a), z: r * Math.cos(a), hx: Math.cos(a), hz: -Math.sin(a), curve: 1 }; }
+  d -= Math.PI * r; if (d <= SLN) return { x: h - d, z: -r, hx: -1, hz: 0, curve: 0 };
+  d -= SLN; if (d <= Math.PI * r) { const a = d / r; return { x: -h - r * Math.sin(a), z: -r * Math.cos(a), hx: -Math.cos(a), hz: Math.sin(a), curve: 1 }; }
+  d -= Math.PI * r; return { x: -h + d, z: r, hx: 1, hz: 0, curve: 0 };
+}
+const ovLen = (r) => 2 * OV.SLN + 2 * Math.PI * r;
+const ovLaneR = (i) => OV.R0 + (i + 0.5) * OV.LW;
+const ovOut = (n) => OV.R0 + n * OV.LW;
+function ovalPts(r) { const pts = []; for (let k = 0; k < 160; k++) { const q = ovalAt(r, k / 160); pts.push(new THREE.Vector2(q.x, -q.z)); } return pts; }
+/** 타원 띠(r0~r1)를 눕혀 g 에 붙임 — r0 가 0 이면 꽉 찬 타원 */
+function ovalBand(g, r0, r1, m, y) {
+  const sh = new THREE.Shape(ovalPts(r1)); if (r0 > 0) sh.holes.push(new THREE.Path(ovalPts(r0)));
+  const o = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48), m); o.rotation.x = -Math.PI / 2; o.position.y = y; g.add(o); return o;
+}
+/** 캐릭터를 c.pr(진행 비율)·c.lane 자리에 놓고 진행 방향을 본다. 반환 = 곡선 여부 */
+function ovPlace(c) {
+  const q = ovalAt(ovLaneR(c.lane || 0), c.pr || 0);
+  c.x = q.x; c.z = OV.zc + q.z; c.hx = q.hx; c.hz = q.hz; c.tyaw = Math.atan2(q.hx, q.hz); return q.curve;
+}
+/** 진행 방향 기준 카메라 구도: chase = 뒤에서 바짝, hero = 앞에서 얼굴, low = 앞쪽 트랙 밖 땅바닥 */
+function ovShot(kind, f, n) {
+  const hx = f.hx || 1, hz = f.hz || 0, ox = -hz, oz = hx;
+  if (kind === 'chase') return { fast: 1, p: [f.x - hx * 5.2 + ox * 2.4, 2.6, f.z - hz * 5.2 + oz * 2.4], l: [f.x + hx * 3.5, 0.9, f.z + hz * 3.5], s: [0, 0] };
+  if (kind === 'hero') return { fast: 1, p: [f.x + hx * 6 + ox * 2.6, 2.4, f.z + hz * 6 + oz * 2.6], l: [f.x - hx * 1.5, 0.9, f.z - hz * 1.5], s: [0, 0] };
+  const q = ovalAt(ovOut(n) + 2.4, (f.pr || 0) + 0.07); return { p: [q.x, 0.6, OV.zc + q.z], l: [f.x, 1.0, f.z], s: [0, -0.02] };
+}
+/** 타원 전체가 한 화면에 들어오는 앞쪽 위 구도 */
+function ovWide(n, extra) {
+  const Ro = ovOut(n), w = OV.SLN + 2 * Ro + 3, tn = Math.tan(camera.fov * Math.PI / 360), d = Math.max(w / 2 / tn / camera.aspect, (2 * Ro + 2) / 2 / tn) * (extra || 0.95);
+  return { p: [0, d * 0.62, OV.zc + d * 0.8], l: [0, 0, OV.zc + 1.5], s: [0, 0.06] };
+}
+const pFac = (i) => 0.88 + ((i * 37) % 7) / 6 * 0.24;   // 🏃 저마다 타고난 빠르기(0.88~1.12) — 자리는 점수 그대로, 달리는 맛만 다르게
+/** 달리기 트랙(타원, 2026-12-20 — 예전엔 결승선 쪽으로 달려오는 직선): 팀 수가 바뀌면 다시 만든다 */
 function buildTrack(n) {
   if (S.trackG) { scene.remove(S.trackG); S.trackG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-  const g = (S.trackG = new THREE.Group()), lw = (S.laneW = Math.max(1.15, Math.min(2.1, 21 / n))), W = n * lw, len = FINISH_Z - START_Z + 3.4;
-  const flat = (w, d, m, x, z, y) => { const o = mesh(new THREE.PlaneGeometry(w, d), m, x, y || 0.001, z); o.rotation.x = -Math.PI / 2; g.add(o); return o; };
-  flat(W + 0.5, len, toon(0xc9623c), 0, (START_Z + FINISH_Z) / 2 + 0.3);
-  const white = basic(0xf5f7ff);
-  for (let i = 0; i <= n; i++) flat(0.07, len, white, -W / 2 + i * lw, (START_Z + FINISH_Z) / 2 + 0.3, 0.004);
-  flat(W, 0.14, white, 0, START_Z + 0.7, 0.005);
-  const chk = canvasTex(64, 16, (c) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(x * 8, y * 8, 8, 8); } });
-  chk.wrapS = THREE.RepeatWrapping; chk.repeat.x = Math.max(2, Math.round(W / 2)); chk.magFilter = THREE.NearestFilter;
-  flat(W, 0.5, basic(0xffffff, { map: chk }), 0, FINISH_Z + 0.55, 0.006);
+  OV.LW = Math.max(0.75, Math.min(1.4, 12 / n)); S.laneW = OV.LW;
+  const Ro = ovOut(n); OV.zc = -21 + Ro + 0.6;   // 뒤 직선이 관중석 담 바로 앞에
+  const g = (S.trackG = new THREE.Group()); g.position.z = OV.zc;
+  const ds = { side: THREE.DoubleSide };
+  ovalBand(g, OV.R0 - 0.35, Ro + 0.45, toon(0xc9623c, ds), 0.004);       // 흙빛 트랙
+  ovalBand(g, 0, OV.R0 - 0.35, toon(0x2a8a55, ds), 0.003);               // 안쪽 잔디(조금 밝게)
+  const white = basic(0xf5f7ff, ds);
+  for (let k = 0; k <= n; k++) ovalBand(g, OV.R0 + k * OV.LW - 0.035, OV.R0 + k * OV.LW + 0.035, white, 0.008);
+  const chk = canvasTex(16, 64, (c) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { c.fillStyle = (x + y) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(x * 8, y * 8, 8, 8); } });
+  chk.wrapT = THREE.RepeatWrapping; chk.repeat.y = Math.max(2, Math.round(n * OV.LW / 1.2)); chk.magFilter = THREE.NearestFilter;
+  const line = mesh(new THREE.PlaneGeometry(0.55, n * OV.LW), basic(0xffffff, { map: chk })); line.rotation.x = -Math.PI / 2; line.position.set(0, 0.01, OV.R0 + n * OV.LW / 2); g.add(line);   // 출발·도착선
+  const post = new THREE.CylinderGeometry(0.1, 0.1, 3.2, 10), pm = toon(0xf5f7ff);
+  g.add(mesh(post, pm, 0, 1.6, OV.R0 - 0.5), mesh(post, pm, 0, 1.6, Ro + 0.5));
+  g.add(mesh(new THREE.BoxGeometry(0.2, 0.2, n * OV.LW + 1.2), toon(0xffd23f), 0, 3.15, OV.R0 + n * OV.LW / 2));
   scene.add(g);
 }
 
@@ -242,13 +288,14 @@ Stage3D.lobby = function (names, seats, totals, showPts, subs) { S.racing = fals
 /** 출발선에서 몸 풀기 (3·2·1 카운트다운 동안) */
 Stage3D.ready = function (names) { S.racing = false;
   ensure(names); S.mode = 'ready'; hideSteps(); document.body.classList.remove('s3d-many', 's3d-crew');
-  { const f = Math.max(1, (S.n * S.laneW + 1) / 12.4) * Math.max(1, 1.78 / camera.aspect); setCam([0, 3.4 * f, START_Z + 11 * f], [0, 3.4 * f, START_Z], [0, -0.075]); }   // 출발선 앞에서 낮게 — 캐릭터가 카운트다운 숫자 아래에 보이게
-  S.chars.forEach((c, i) => { lane(c, i); c.tz = START_Z; c.anim = 'ready'; c.tdim = 0; c.tyaw = 0; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(names[i]) + '</b>'); });
+  { const zb = OV.zc + OV.R0 + S.n * OV.LW / 2, zf = OV.zc + ovOut(S.n), a = Math.max(1, 1.78 / camera.aspect), d = Math.max(9, S.n * OV.LW * 1.15) * a; setCam([4.5, 3.2 + d * 0.12, zf + d * 0.75], [0, 1.0, zb], [0, -0.075]); }   // 출발선을 앞쪽에서 비스듬히 — 카운트다운 숫자 아래에 줄 선 모습
+  S.chars.forEach((c, i) => { lane(c, i); c.pr = 0; const q = ovalAt(ovLaneR(i), 0); c.tx = q.x - 0.4; c.tz = OV.zc + q.z; c.anim = 'ready'; c.tdim = 0; c.tyaw = Math.PI / 2; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(names[i]) + '</b>'); });
 };
-function lane(c, i) { c.tx = (i - (S.n - 1) / 2) * S.laneW; c.ty = 0; c.step = -1; c.tsc = Math.min(1.25, S.laneW / 1.25); }
-function raceCam() { const f = Math.max(1, (S.n * S.laneW) / 15.5) * Math.max(1, 1.78 / camera.aspect); setCam([0, 12.6 * f, 14.2 * f + 1.5], [0, 0.3, -6.2], [0, -0.03]); }   // 긴 트랙이 출발선부터 결승선까지 한 화면에 — 더 높이에서 멀리 내려다봄
+function lane(c, i) { c.lane = i; c.pf = pFac(i); c.ty = 0; c.step = -1; c.tsc = Math.min(1.15, OV.LW / 1.15); }
+function raceCam() { const W = ovWide(S.n); setCam(W.p, W.l, W.s); }   // 타원 전체를 앞쪽 위에서   // 긴 트랙이 출발선부터 결승선까지 한 화면에 — 더 높이에서 멀리 내려다봄
 /** 달리기: 값이 클수록 결승선(카메라 쪽)에 가깝다. live = 게임 중(계속 달림), 아니면 전체 순위(도착하면 멈춤) */
 Stage3D.race = function (names, values, live) {
+  const from = S.mode;
   ensure(names); S.mode = live ? 'race' : 'rank'; hideSteps(); raceCam();
   if (!live) S.racing = false; document.body.classList.remove('s3d-many', 's3d-crew');
   const v = values.map((x) => x || 0), max = Math.max(1, ...v), order = v.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
@@ -256,7 +303,9 @@ Stage3D.race = function (names, values, live) {
   S.chars.forEach((c, i) => {
     lane(c, i);
     const k = pos[i], lead = k === 0 && v[i] > 0;
-    c.tz = lerp(START_Z, FINISH_Z, v[i] / (max * (live ? 1.07 : 1)));
+    if (c.pr == null || (from !== 'race' && from !== 'rank' && live)) { c.pr = 0; S.raceT0 = S.t; }   // 새 판은 출발선부터
+    if (from !== 'race' && from !== 'rank' && !live && c.pr == null) c.pr = 0;
+    c.tpr = Math.min(1, v[i] / (max * (live ? 1.07 : 1)));   // 한 바퀴 = 1등 점수(게임 중엔 1등도 결승선 조금 앞)
     c.anim = live ? 'run' : (lead ? 'cheer' : 'jog');   // 전체 순위에서도 가만히 있지 않고 제자리 뛰기 c.walkAnim = 'run'; c.tdim = 0; c.tyaw = 0; c.tagOn = true;
     if (v[i] > (c.lastV || 0)) { c.boost = 1; if (live) c.mom = Math.min(1.5, (c.mom || 0) + 0.6); } c.lastV = v[i];   // 점수가 오르면 기세(빨라짐)
     c.crown.visible = lead; setFace(c, lead ? 'happy' : 'normal');
@@ -281,6 +330,7 @@ function aim() {
   const D = S.dir, W0 = S.wide; if (!D || !W0) return null;
   if (S.t > D.until) { D.k = (D.k + 1) % ROT.length; D.shot = ROT[D.k][0]; D.until = S.t + ROT[D.k][1]; if (D.shot === 'hero') D.focus = Math.max(0, D.lead); }
   if (D.shot === 'wide' || !S.chars.length) return W0;
+  { const f = S.chars[Math.max(0, Math.min(D.shot === 'hero' ? D.focus : D.lead, S.chars.length - 1))] || S.chars[0]; return ovShot(D.shot, f, S.n); }   // 🏟️ 타원: 달리는 방향 기준 구도
   const zs = S.chars.map((c) => c.z), mz = zs.reduce((a, b) => a + b, 0) / zs.length, front = Math.max(...zs), Wd = S.n * S.laneW + 2;
   if (D.shot === 'chase') { const d = Math.max(11, Wd * 1.05 / Math.max(0.7, camera.aspect / 1.78)); return { p: [0, 4.2, front + d], l: [0, 0.9, mz - 1.5], s: [0, 0] }; }
   if (D.shot === 'hero') { const c = S.chars[Math.min(D.focus, S.chars.length - 1)], side = c.x < 0 ? 1 : -1; return { p: [c.x + side * 2.4, 2.5, c.z + 5.6], l: [c.x - side * 0.4, 1.1, c.z - 0.6], s: [0, 0] }; }
@@ -368,7 +418,7 @@ function pace(c, cur, T, dt, o) {
   const ahead = cur - T; let nx, v;
   if (ahead > o.cap) {   // 너무 앞 → 되돌아감
     nx = o.back ? Math.max(T, cur - o.back * dt) : lerp(cur, T + o.cap * 0.5, 1 - Math.pow(0.15, dt)); v = 0;
-  } else if (ahead < -0.02) { v = Math.max(o.sprint * (1 + 0.5 * c.mom), -ahead * 3); nx = cur + v * dt; }
+  } else if (ahead < -0.02) { v = Math.max(o.sprint * (1 + 0.5 * c.mom), -ahead * 3); nx = Math.min(cur + v * dt, T + o.cap * 0.25); }   // 화면이 느려 한 번에 크게 가도 점수 자리를 훌쩍 넘지 않게
   else { v = o.cruise * (1 + c.mom) * Math.max(0, 1 - Math.max(0, ahead) / o.cap); nx = cur + v * dt; }
   c.spd = lerp(c.spd || 0, v, 0.15);
   return Math.min(nx, o.hi);
@@ -383,20 +433,28 @@ function frame() {
   const night = new THREE.Color(0x0e1a55);
   S.chars.forEach((c) => {
     const kk = S.mode === 'race' ? 1 - Math.pow(0.02, dt) : k;
-    const ox = c.x, oz = c.z; c.x = lerp(c.x, c.tx, kk);
-    if (S.mode === 'race') { c.z = pace(c, c.z, c.tz, dt, { sprint: 9, cruise: 0.8, cap: 1.3, hi: FINISH_Z - 0.3 }); c.lp = (c.lp || 0) + dt * (0.6 + Math.min(c.spd, 14) / 10); }   // 🏃 멈추지 않고
-    else c.z = lerp(c.z, c.tz, kk);
+    const ox = c.x, oz = c.z; if (S.mode !== 'race' && S.mode !== 'rank') c.x = lerp(c.x, c.tx, kk);
+    c.bank = 0;
+    if (S.mode === 'race' || S.mode === 'rank') {   // 🏟️ 타원 길을 따라
+      const P = ovLen(ovLaneR(c.lane || 0)), pf = c.pf || 1;
+      // 모든 팀이 똑같이 천천히 앞으로 가는 몫(drift — 순서는 그대로, 아무도 멈춰 서지 않게) + 점수 몫
+      const drift = 0.25 * (1 - Math.exp(-(S.t - (S.raceT0 || 0)) / 35));
+      if (S.mode === 'race') { c.pr = pace(c, (c.pr || 0) * P, (drift + (c.tpr || 0) * 0.75) * P, dt, { sprint: 12 * pf, cruise: 0.9 * pf, cap: 1.0, hi: P }) / P; c.lp = (c.lp || 0) + dt * (0.6 + Math.min(c.spd, 16) / 10); }   // 🏃 멈추지 않고
+      else c.pr = lerp(c.pr || 0, c.tpr || 0, kk);
+      const cv = ovPlace(c); if (S.mode === 'race') c.bank = cv * (0.06 + Math.min(1, c.spd / 12) * 0.14); else if (c.anim === 'cheer') c.tyaw = 0;
+    } else c.z = lerp(c.z, c.tz, kk);
     if (c.step >= 0) c.ty = S.steps[c.step].h; c.y = lerp(c.y, c.ty, 1 - Math.pow(0.00001, dt));
     const mv = Math.hypot(c.x - ox, c.z - oz) / dt;
     const yawT = mv > 0.9 && S.mode !== 'race' && S.mode !== 'ready' && S.mode !== 'rank' ? Math.atan2(c.x - ox, c.z - oz) : c.tyaw;
     c.yaw = lerp(c.yaw, yawT, k); c.sc = lerp(c.sc, c.tsc, k);
     c.root.position.set(c.x, c.y, c.z); c.root.rotation.y = c.yaw; c.rig.parent.scale.setScalar(c.sc); c.shadow.position.y = 0.012 / c.sc;
-    pose(c, t, dt);
+    pose(c, t, dt); c.rig.rotation.z = lerp(c.rig.rotation.z, -(c.bank || 0), 0.15);   // 곡선에선 안쪽으로 기울기
     if (Math.abs(c.dim - c.tdim) > 0.004) { c.dim = lerp(c.dim, c.tdim, k); c.mats.forEach((m) => m.color.copy(m.userData.base).lerp(night, c.dim)); }
   });
   // 카메라
-  if (S.mode === 'race' && S.racing) { const A = aim(); if (A) { S.cam.tp = A.p; S.cam.tl = A.l; S.tshift = A.s; } }
-  const C = S.cam, kc = S.mode === 'race' ? k * 0.38 : k * 0.55;   // 게임 중에는 중계 카메라처럼 천천히 미끄러짐
+  let fastCam = false;
+  if (S.mode === 'race' && S.racing) { const A = aim(); if (A) { S.cam.tp = A.p; S.cam.tl = A.l; S.tshift = A.s; fastCam = !!A.fast; } }
+  const C = S.cam, kc = fastCam ? Math.min(1, k * 1.6) : S.mode === 'race' ? k * 0.38 : k * 0.55;   // 달리는 팀을 따라붙는 구도는 바짝   // 게임 중에는 중계 카메라처럼 천천히 미끄러짐
   for (let i = 0; i < 3; i++) { C.p[i] = lerp(C.p[i], C.tp[i], kc); C.l[i] = lerp(C.l[i], C.tl[i], kc); }
   S.shift[0] = lerp(S.shift[0], S.tshift[0], k * 0.55); S.shift[1] = lerp(S.shift[1], S.tshift[1], k * 0.55);
   const sway = S.mode === 'idle' ? Math.sin(t * 0.25) * 2.5 : Math.sin(t * 0.4) * 0.12;
